@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3okna.pro</title>
+<style>
+  :root{--acc:#2b6cb0;--dan:#c0392b;--ok:#1e7b34}
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f2f4f7;color:#1c2733;font-size:17px}
+  header{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12);padding:8px 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0 auto 0 0}
+  header .btn{padding:5px 10px;font-size:14px;min-height:32px}
+  /* индикатор состояния базы */
+  .cloud-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#5a6a7a;cursor:default;padding:3px 8px;border-radius:12px;border:1px solid #d5dce4;user-select:none}
+  .cloud-badge .dot{width:9px;height:9px;border-radius:50%;background:#9aa5b1;flex:0 0 auto}
+  .cloud-badge.st-ok .dot{background:#2fae4e}
+  .cloud-badge.st-ok{color:var(--ok);border-color:#bfe3c8}
+  .cloud-badge.st-fail .dot{background:var(--dan)}
+  .cloud-badge.st-fail{color:var(--dan);border-color:#e0b3ae}
+  main{max-width:1000px;margin:0 auto;padding:14px}
+  .card{background:#fff;border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  h2{font-size:19px;margin:0 0 10px}
+  h3{font-size:17px;margin:18px 0 8px}
+  h4{font-size:15px;margin:12px 0 6px}
+  label{display:block;font-size:13px;color:#5a6a7a;margin:6px 0 3px}
+  input,select{width:100%;padding:10px;font-size:17px;border:1px solid #c3ccd6;border-radius:8px;background:#fff}
+  input:focus,select:focus{outline:2px solid var(--acc);border-color:var(--acc)}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>div{flex:1;min-width:150px}
+  .btn{padding:10px 16px;font-size:16px;border:1px solid #b7c2ce;border-radius:9px;background:#fff;cursor:pointer;min-height:44px}
+  .btn:hover{background:#eef3f9}
+  .btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  .btn.primary:hover{background:#235d99}
+  .btn.danger{color:var(--dan);border-color:#e0b3ae}
+  .btn.small{padding:7px 12px;font-size:14px;min-height:38px}
+  .item-card{border:1px solid #dbe2ea;border-radius:10px;padding:12px;margin-bottom:12px;background:#fbfcfe}
+  .item-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .muted{color:#7a8794;font-size:15px}
+  .err{color:var(--dan);background:#fdecea;border:1px solid #f2c2bc;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .ok{color:var(--ok);background:#e9f7ec;border:1px solid #bfe3c8;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .invalid{border-color:#e74c3c!important;background:#fff5f4}
+  .flash{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#2b3b4e;color:#fff;padding:10px 18px;border-radius:10px;font-size:15px;z-index:50;max-width:92vw}
+  /* --- печатная область --- */
+  #printArea{max-width:1000px;margin:0 auto;padding:0 14px 40px}
+  .sheet{background:#fff;border:1px solid #d5dce4;border-radius:8px;padding:18px;margin:14px 0}
+  .doc-head{font-size:17px;margin-bottom:6px}
+  .roll-block{border:1px solid #cfd7e0;border-radius:8px;padding:12px;margin-top:14px}
+  .roll-title{font-size:15px;font-weight:600;margin-bottom:6px}
+  .big-total{font-size:20px;margin:4px 0 10px}
+  .rows-note{font-size:13px;color:#444;margin-top:6px}
+  .print-err{color:var(--dan);background:#fdecea;border:1px solid #f2c2bc;border-radius:6px;padding:8px 10px;font-size:13px;margin-bottom:8px}
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table.spec{width:100%;min-width:640px;border-collapse:collapse;font-size:12.5px;margin:6px 0}
+  .spec th,.spec td{border:1px solid #777;padding:5px 7px;text-align:left;vertical-align:top;white-space:nowrap}
+  .spec th{background:#eef2f6}
+  .spec.small th,.spec.small td{font-size:12px;padding:4px 7px}
+  .spec.small{min-width:0}
+  .memo{border:1px solid #b7c2ce;border-radius:8px;padding:10px 14px;margin:8px 0;font-size:14px;background:#fbfbfd}
+  .memo ol{margin:6px 0 2px 20px;padding:0}
+  .danger{color:var(--dan)}
+  /* --- печать --- */
+  @media print{
+    @page{size:A4 portrait;margin:12mm}
+    @page lands{size:A4 landscape;margin:10mm}
+    body{background:#fff;font-size:12px}
+    .no-print{display:none!important}
+    #printArea{padding:0;max-width:none}
+    .sheet{border:none;border-radius:0;padding:0;margin:0}
+    .sheet-land{page:lands}
+    .sheet{page-break-after:always}
+    .sheet:last-child{page-break-after:auto}
+    .table-wrap{overflow:visible}
+    table.spec{min-width:0}
+    .spec{font-size:9.5px}
+    .spec.small{font-size:10px}
+    .spec th,.spec td{padding:3px 4px;white-space:normal}
+    .big-total{font-size:16px}
+    .memo{font-size:11px}
+  }
+  /* --- адаптация под смартфоны --- */
+  @media (max-width:720px){
+    body{font-size:16px}
+    header{padding:6px 8px;gap:5px}
+    header h1{font-size:16px;width:100%;margin-bottom:3px}
+    header .btn{flex:1 1 44%;padding:4px 6px;font-size:13px;min-height:30px}
+    .cloud-badge{order:-1;width:100%;justify-content:flex-start;margin-bottom:2px}
+    main{padding:10px}
+    .card{padding:12px;border-radius:10px}
+    h2{font-size:18px}
+    .row>div{min-width:100%}
+    .item-card{padding:10px}
+    .item-card .row>div{min-width:100%}
+    .item-card .row-pair>div{min-width:calc(50% - 5px)}
+    .item-card .row-pair label{font-size:12px;margin:4px 0 2px}
+    .item-card .row-pair input,
+    .item-card .row-pair select{padding:7px 8px;font-size:16px}
+    .item-head{flex-wrap:wrap;gap:6px}
+    #printArea{padding:0 8px 30px}
+    .sheet{padding:12px;border-radius:8px}
+    .big-total{font-size:17px;word-break:break-word}
+    .roll-title{font-size:14px}
+    .memo{font-size:13px}
+    .muted{font-size:14px}
+    .err,.ok{font-size:15px}
+  }
+  @media (max-width:380px){
+    header .btn{flex:1 1 44%}
+  }
+</style>
+</head>
+<body>
+
+<header class="no-print">
+  <h1>3okna.pro</h1>
+  <span class="cloud-badge" id="cloudBadge" title="Состояние общей базы"><span class="dot"></span><span id="cloudText">проверяю базу…</span></span>
+  <button class="btn" id="btnNew">Новый заказ</button>
+  <button class="btn" id="btnSave">Сохранить заказ</button>
+  <button class="btn" id="btnOrders">Заказы</button>
+  <button class="btn primary" id="btnCalc">Рассчитать</button>
+  <button class="btn primary" id="btnPrint">Печать</button>
+</header>
+
+<main class="no-print">
+  <section class="card">
+    <h2>Заказ</h2>
+    <div class="row">
+      <div><label>Название/Клиент</label><input id="orderName" type="text" placeholder="Например, Иванов, кухня"></div>
+      <div><label>Дата</label><input id="orderDate" type="date"></div>
+    </div>
+  </section>
+
+  <section class="card" id="secOrders" hidden>
+    <h2>Сохранённые заказы</h2>
+    <div id="ordersList"></div>
+  </section>
+
+  <section class="card">
+    <h2>Ткани</h2>
+    <div id="fabricList"></div>
+    <div style="margin-top:10px"><button class="btn primary" id="btnAddFabric">+ Добавить ткань</button></div>
+    <datalist id="stdWidths"><option value="200"></option><option value="250"></option><option value="280"></option></datalist>
+  </section>
+
+  <section class="card">
+    <h2>Изделия</h2>
+    <div id="itemList"></div>
+    <div style="margin-top:10px"><button class="btn primary" id="btnAddItem">+ Добавить изделие</button></div>
+  </section>
+
+  <section class="card"><div id="msg"></div></section>
+</main>
+
+<div id="printArea"></div>
+
+<script>
+'use strict';
+/* ============ данные и хранение ============ */
+const LS_FAB='shF_fabrics', LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_CLOUD='shF_cloud';
+/* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
+const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
+const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра'};
+let state={orderId:null,name:'',date:'',fabrics:[],items:[]};
+
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const copy=o=>JSON.parse(JSON.stringify(o));
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}
+function parseNum(v){const n=parseFloat(String(v==null?'':v).replace(',','.'));return isFinite(n)?n:NaN;}
+/* внутренние значения — в метрах; на экран выводим сантиметры */
+function fmt(n){if(!isFinite(n))return'—';let r=parseFloat(n.toPrecision(12));let s=String(r);if(/e/i.test(s))s=r.toFixed(10).replace(/0+$/,'').replace(/\.$/,'');return s.replace('.',',');}
+function fmtCm(m){return fmt(m*100);}
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function fmtDate(ds){if(!ds)return fmtDate(todayStr());const p=ds.split('-');return p.length===3?p[2]+'.'+p[1]+'.'+p[0]:ds;}
+
+function saveFabrics(){localStorage.setItem(LS_FAB,JSON.stringify(state.fabrics));}
+function loadFabrics(){try{return JSON.parse(localStorage.getItem(LS_FAB))||[];}catch(e){return[];}}
+function loadOrders(){try{return JSON.parse(localStorage.getItem(LS_ORD))||[];}catch(e){return[];}}
+function saveDraft(){try{localStorage.setItem(LS_DRAFT,JSON.stringify(state));}catch(e){}}
+function loadDraft(){try{const d=JSON.parse(localStorage.getItem(LS_DRAFT));if(d&&d.items)return d;}catch(e){}return null;}
+let flashT=null;
+function flash(t){let f=document.querySelector('.flash');if(!f){f=document.createElement('div');f.className='flash';document.body.appendChild(f);}f.textContent=t;clearTimeout(flashT);flashT=setTimeout(()=>f.remove(),2500);}
+
+/* ============ индикатор состояния базы ============ */
+function setCloudStatus(mode,text){
+  const b=document.getElementById('cloudBadge'),t=document.getElementById('cloudText');
+  if(!b||!t)return;
+  b.classList.remove('st-ok','st-fail');
+  if(mode==='ok')b.classList.add('st-ok');
+  if(mode==='fail')b.classList.add('st-fail');
+  t.textContent=text;
+  b.title=text;
+}
+
+/* ============ общая база (Google Таблица + Apps Script) ============ */
+function cloudUrl(){return localStorage.getItem(LS_CLOUD)||CLOUD_URL_DEFAULT||'';}
+function setCloudUrl(u){if(u)localStorage.setItem(LS_CLOUD,u.trim());else localStorage.removeItem(LS_CLOUD);}
+function cloudGet(){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();
+    xhr.open('GET',cloudUrl()+'?action=getAll');
+    xhr.onload=()=>{try{resolve(JSON.parse(xhr.responseText));}catch(e){reject(new Error('неожиданный ответ сервера'));}};
+    xhr.onerror=()=>reject(new Error('сеть недоступна'));
+    xhr.send();
+  });
+}
+function cloudPost(req){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();
+    xhr.open('POST',cloudUrl());
+    xhr.onload=()=>{try{resolve(JSON.parse(xhr.responseText));}catch(e){reject(new Error('неожиданный ответ сервера'));}};
+    xhr.onerror=()=>reject(new Error('сеть недоступна'));
+    /* Content-Type не задаём — так запрос остаётся «простым» и проходит без CORS-предпроверки */
+    xhr.send(JSON.stringify(req));
+  });
+}
+function fillScore(f){return((f&&f.name)?1:0)+((f&&isFinite(f.width)&&f.width>0)?1:0);}
+function mergeFabrics(a,b){
+  const m={};
+  a.forEach(f=>m[f.id]=f);
+  (b||[]).forEach(f=>{if(!f||!f.id)return;const c=m[f.id];if(!c)m[f.id]=f;else if(fillScore(f)>fillScore(c))m[f.id]=Object.assign({},c,f);});
+  return Object.values(m);
+}
+function mergeOrders(a,b){
+  const m={};
+  a.forEach(o=>m[o.id]=o);
+  (b||[]).forEach(o=>{if(!o||!o.id)return;const c=m[o.id];if(!c)m[o.id]=o;else if((o.savedAt||0)>(c.savedAt||0))m[o.id]=o;});
+  return Object.values(m);
+}
+/* забрать данные из базы и слить с локальными */
+function syncDown(silent){
+  if(!cloudUrl()){setCloudStatus('fail','база не настроена');return Promise.resolve(false);}
+  setCloudStatus('','проверяю базу…');
+  return cloudGet().then(d=>{
+    const mergedF=mergeFabrics(loadFabrics(),d.fabrics||[]);
+    localStorage.setItem(LS_FAB,JSON.stringify(mergedF));
+    state.fabrics=mergedF;
+    const mergedO=mergeOrders(loadOrders(),d.orders||[]);
+    localStorage.setItem(LS_ORD,JSON.stringify(mergedO));
+    renderFabrics();renderItems();renderOrdersList();
+    setCloudStatus('ok','база на связи · тканей '+mergedF.length+' · заказов '+mergedO.length);
+    if(!silent)flash('Синхронизировано с общей базой: тканей '+mergedF.length+', заказов '+mergedO.length);
+    return true;
+  }).catch(e=>{
+    setCloudStatus('fail','база недоступна ('+e.message+') — работаем локально');
+    if(!silent)flash('Не удалось связаться с базой: '+e.message);
+    return false;
+  });
+}
+/* отправить заказ в базу: сначала слить ткани, потом записать */
+function syncPush(orderObj){
+  cloudGet().then(d=>{
+    const mergedF=mergeFabrics(loadFabrics(),d.fabrics||[]);
+    localStorage.setItem(LS_FAB,JSON.stringify(mergedF));
+    state.fabrics=mergedF;
+    const mergedO=mergeOrders(loadOrders(),d.orders||[]);
+    const cur=mergedO.find(o=>o.id===orderObj.id);
+    if(cur)cur.savedAt=Math.max(cur.savedAt||0,orderObj.savedAt||0);
+    localStorage.setItem(LS_ORD,JSON.stringify(mergedO));
+    return cloudPost({action:'saveOrder',order:orderObj,fabrics:mergedF});
+  }).then(res=>{
+    if(res&&res.ok){renderFabrics();renderItems();renderOrdersList();saveDraft();setCloudStatus('ok','база на связи · сохранено: '+(orderObj.name||'заказ'));flash('Сохранено в общую базу: '+(orderObj.name||'заказ'));}
+    else throw new Error(res&&res.error||'ошибка записи');
+  }).catch((e)=>{
+    setCloudStatus('fail','база недоступна ('+(e&&e.message||'ошибка')+') — заказ сохранён только локально');
+    flash('База недоступна — заказ сохранён только на этом устройстве');
+  });
+}
+
+/* ============ расчёт комплектующих (внутри — метры) ============ */
+function computeParts(it){
+  const W=it.w,H=it.h,t=it.type;
+  const parts=[];let fabW,fabL,zebra=false;
+  if(t==='uni'){
+    parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
+    parts.push({name:'Короб UNI',len:W,qty:1});
+    parts.push({name:'Нижняя планка',len:W-0.015,qty:1});
+    parts.push({name:'Направляющие плоские UNI',len:H-0.04,qty:2});
+    fabW=W-0.005;fabL=H+0.15;
+  }else if(t==='uni2'){
+    parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
+    parts.push({name:'Планка нижняя стальная',len:W-0.015,qty:1});
+    parts.push({name:'Доп. профиль высокий',len:W,qty:1});
+    parts.push({name:'Короб UNI',len:W,qty:1});
+    parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
+    fabW=W-0.005;fabL=H+0.15;
+  }else if(t==='zebra'){
+    parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
+    parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
+    parts.push({name:'Профиль дополнительный для UNI-зебра',len:W,qty:1});
+    parts.push({name:'Короб белый UNI',len:W,qty:1});
+    parts.push({name:'Направляющая плоская белая UNI',len:H-0.04,qty:2});
+    fabW=W+0.085;fabL=H*2+0.2;zebra=true;
+  }else if(t==='zebra2'){
+    parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
+    parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
+    parts.push({name:'Доп. профиль высокий универсальный UNI',len:W,qty:1});
+    parts.push({name:'Короб белый UNI',len:W,qty:1});
+    parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
+    fabW=W+0.085;fabL=H*2+0.2;zebra=true;
+  }
+  return{parts,fabric:{w:fabW,l:fabL},zebra};
+}
+
+/* ============ валидация ============ */
+function validate(){
+  const errs=[];
+  if(!state.items.length)errs.push('Добавьте хотя бы одно изделие.');
+  const fabById={};state.fabrics.forEach(f=>fabById[f.id]=f);
+  state.items.forEach((it,i)=>{
+    const n=i+1;
+    if(!TYPES[it.type])errs.push('Изделие №'+n+': не выбран тип.');
+    if(!(it.w>0))errs.push('Изделие №'+n+': укажите ширину Ш — положительное число в сантиметрах.');
+    if(!(it.h>0))errs.push('Изделие №'+n+': укажите высоту В — положительное число в сантиметрах.');
+    if(!it.fabricId||!fabById[it.fabricId])errs.push('Изделие №'+n+': не выбрана ткань.');
+    if(!it.chain)errs.push('Изделие №'+n+': не указано расположение цепи управления.');
+    if(TYPES[it.type]&&it.w>0&&it.h>0){
+      const c=computeParts(it);
+      c.parts.forEach(p=>{if(!(p.len>0))errs.push('Изделие №'+n+': длина «'+p.name+'» получается '+fmtCm(p.len)+' см — проверьте размеры.');});
+      if(!(c.fabric.w>0))errs.push('Изделие №'+n+': ширина заготовки ткани ≤ 0 — проверьте размеры.');
+    }
+  });
+  const used=new Set(state.items.map(i=>i.fabricId));
+  state.fabrics.forEach(f=>{if(used.has(f.id)&&!(f.width>0))errs.push('Ткань «'+(f.name||'без названия')+'»: не указана ширина рулона.');});
+  return errs;
+}
+function clearInvalid(){document.querySelectorAll('.invalid').forEach(e=>e.classList.remove('invalid'));}
+function markInvalid(){
+  document.querySelectorAll('[data-item]').forEach(card=>{
+    const it=state.items.find(x=>x.id===card.dataset.item);
+    let bad=it&&(!TYPES[it.type]||!(it.w>0)||!(it.h>0)||!it.fabricId||!it.chain);
+    if(bad)card.classList.add('invalid');
+  });
+}
+
+/* ============ расчёт и раскладка ============ */
+function calculate(){
+  clearInvalid();
+  const errs=validate();
+  const msgBox=document.getElementById('msg');
+  if(errs.length){
+    markInvalid();
+    msgBox.innerHTML='<div class="err"><b>Проверьте данные:</b><ul style="margin:6px 0 0 18px">'+errs.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul></div>';
+    renderPrintArea(null);
+    return null;
+  }
+  const groups=new Map();
+  state.items.forEach((it,i)=>{
+    const c=computeParts(it);
+    if(!groups.has(it.fabricId))groups.set(it.fabricId,{fabric:state.fabrics.find(f=>f.id===it.fabricId),pieces:[]});
+    groups.get(it.fabricId).pieces.push({num:i+1,w:c.fabric.w,l:c.fabric.l});
+  });
+  const rolls=[];
+  groups.forEach(g=>{
+    const W=g.fabric.width,fit=[],over=[];
+    g.pieces.forEach(p=>(p.w<=W+1e-9?fit:over).push(p));
+    fit.sort((a,b)=>b.l-a.l);
+    const rows=[];
+    fit.forEach(p=>{
+      let best=null;
+      for(const r of rows){
+        const used=r.pieces.reduce((s,q)=>s+q.w,0),free=W-used;
+        if(p.w<=free+1e-9&&(!best||free<best.free))best={r,free};
+      }
+      if(best)best.r.pieces.push(p);else rows.push({pieces:[p]});
+    });
+    let total=0;
+    rows.forEach(r=>{r.len=Math.max.apply(null,r.pieces.map(p=>p.l));r.left=W-r.pieces.reduce((s,p)=>s+p.w,0);total+=r.len;});
+    rolls.push({fabric:g.fabric,width:W,rows,total,over});
+  });
+  renderPrintArea(rolls);
+  msgBox.innerHTML='<div class="ok">Расчёт выполнен. Ниже — карта кроя (лист 1) и спецификация (лист 2). Кнопка «Печать» выводит оба листа на А4.</div>';
+  document.getElementById('printArea').scrollIntoView({behavior:'smooth'});
+  saveDraft();
+  return rolls;
+}
+
+/* ============ SVG-карта кроя (размеры в см) ============ */
+function rollSVG(roll,ri){
+  const W=roll.width,total=roll.total;
+  const s=Math.min(760/total,340/W);
+  const sw=total*s,sh=W*s;
+  const cols=['#dde8f6','#e3f2df','#f8ecdd','#f1e3f4','#e0f2f1'];
+  let el='<rect x="0" y="0" width="'+sw+'" height="'+sh+'" fill="#ffffff" stroke="#333" stroke-width="1.2"/>';
+  let x=0;
+  roll.rows.forEach(row=>{
+    let y=0;
+    row.pieces.forEach(p=>{
+      const pw=p.l*s,ph=p.w*s;
+      el+='<rect x="'+x+'" y="'+(y*s)+'" width="'+pw+'" height="'+ph+'" fill="'+cols[p.num%cols.length]+'" stroke="#2b2b2b" stroke-width="1"/>';
+      const cx=x+pw/2,cy=y*s+ph/2;
+      if(ph>=24&&pw>=44){
+        el+='<text x="'+cx+'" y="'+(cy-3)+'" font-size="11" text-anchor="middle" fill="#111">№'+p.num+'</text>';
+        el+='<text x="'+cx+'" y="'+(cy+9)+'" font-size="10" text-anchor="middle" fill="#333">'+fmtCm(p.w)+' × '+fmtCm(p.l)+'</text>';
+      }else if(ph>=12){
+        el+='<text x="'+cx+'" y="'+(cy+3)+'" font-size="9" text-anchor="middle" fill="#111">№'+p.num+'</text>';
+      }
+      y+=p.w;
+    });
+    if(row.left>1e-9){
+      el+='<rect x="'+x+'" y="'+(y*s)+'" width="'+(row.len*s)+'" height="'+(row.left*s)+'" fill="url(#h'+ri+')" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
+      if(row.left*s>=16&&row.len*s>=90){
+        el+='<text x="'+(x+row.len*s/2)+'" y="'+((y+row.left/2)*s)+'" font-size="9" text-anchor="middle" fill="#777">остаток '+fmtCm(row.left)+' см</text>';
+      }
+    }
+    x+=row.len*s;
+  });
+  let ticks='';
+  for(let t=0;t<=total+1e-9;t+=0.5){
+    const tx=t*s;
+    ticks+='<line x1="'+tx+'" y1="'+sh+'" x2="'+tx+'" y2="'+(sh+4)+'" stroke="#666" stroke-width="0.6"/>';
+    if(Math.abs(t-Math.round(t))<1e-9)ticks+='<text x="'+tx+'" y="'+(sh+13)+'" font-size="8" text-anchor="middle" fill="#666">'+fmt(t*100)+'</text>';
+  }
+  const wlab='<text x="-6" y="'+(sh/2)+'" font-size="9" text-anchor="middle" fill="#555" transform="rotate(-90 -6 '+(sh/2)+')">ширина рулона '+fmtCm(W)+' см</text>';
+  return '<svg viewBox="-26 0 '+(sw+28)+' '+(sh+18)+'" style="width:100%;height:auto;display:block">'
+    +'<defs><pattern id="h'+ri+'" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f5f5f5"/><line x1="0" y1="0" x2="0" y2="6" stroke="#d0d0d0" stroke-width="1"/></pattern></defs>'
+    +el+ticks+wlab+'</svg>';
+}
+
+/* ============ вывод листов (все размеры в см) ============ */
+function renderPrintArea(rolls){
+  const pa=document.getElementById('printArea');
+  if(!rolls){
+    pa.innerHTML='<div class="card no-print muted">Расчёта пока нет — заполните изделия и нажмите «Рассчитать». Результат: карта кроя (лист 1) и спецификация (лист 2).</div>';
+    return;
+  }
+  const dateStr=fmtDate(state.date),title=(state.name||'').trim();
+  /* --- лист 1 --- */
+  let p1='<div class="sheet"><div class="doc-head"><b>Карта кроя</b>'+(title?' · '+esc(title):'')+' · '+dateStr+'</div>';
+  rolls.forEach((r,ri)=>{
+    const cnt=r.rows.reduce((s,row)=>s+row.pieces.length,0);
+    p1+='<div class="roll-block">';
+    p1+='<div class="roll-title">Рулон: '+esc(r.fabric.name||'Ткань')+' — ширина рулона '+fmtCm(r.width)+' см · деталей в раскладке: '+cnt+'</div>';
+    p1+='<div class="big-total">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(r.total)+' см</b></div>';
+    if(r.over.length){
+      p1+='<div class="print-err">Не помещаются по ширине рулона (ширина заготовки больше ширины рулона '+fmtCm(r.width)+' см): '
+        +r.over.map(o=>'№'+o.num+' — заготовка '+fmtCm(o.w)+' × '+fmtCm(o.l)+' см').join('; ')
+        +'. Эти изделия в раскладку не включены и в итог не вошли — увеличьте ширину рулона в списке тканей.</div>';
+    }
+    p1+=rollSVG(r,ri);
+    p1+='<div class="rows-note">';
+    r.rows.forEach((row,i)=>{p1+='Ряд '+(i+1)+': длина '+fmtCm(row.len)+' см · остаток по ширине '+fmtCm(row.left)+' см. &nbsp;';});
+    p1+='</div></div>';
+  });
+  p1+='</div>';
+  /* --- лист 2 --- */
+  let p2='<div class="sheet sheet-land"><div class="doc-head"><b>Спецификация</b>'+(title?' · '+esc(title):'')+' · '+dateStr+'</div>';
+  p2+='<div class="table-wrap"><table class="spec"><thead><tr>'
+    +'<th>№</th><th>Ш × В, см замер</th><th>Ш × В, см изделие</th><th>Короб и труба</th><th>Отвес</th><th>Направляющие ×2</th>'
+    +'</tr></thead><tbody>';
+  state.items.forEach((it,i)=>{
+    const c=computeParts(it);
+    const guid=c.parts.find(p=>p.qty===2);
+    p2+='<tr><td>'+(i+1)+'</td><td>'+fmtCm(it.w)+' × '+fmtCm(it.h)+'</td>'
+      +'<td>'+fmtCm(c.fabric.w)+' × '+fmtCm(c.fabric.l)+'</td>'
+      +'<td>'+fmtCm(it.w)+'</td><td>'+fmtCm(it.w-0.015)+'</td>'
+      +'<td>'+fmtCm(guid.len)+' × 2</td></tr>';
+  });
+  p2+='</tbody></table></div>';
+  /* итоги */
+  p2+='<h3>Итого к заказу</h3><h4>Ткань (по рулонам)</h4><div class="table-wrap"><table class="spec small"><thead><tr><th>Ткань</th><th>Необходимая длина, см</th></tr></thead><tbody>';
+  rolls.forEach(r=>{p2+='<tr><td>'+esc(r.fabric.name||'Ткань')+'</td><td>'+fmtCm(r.total)+'</td></tr>';});
+  p2+='</tbody></table></div>';
+  const matAgg=new Map();
+  state.items.forEach(it=>{computeParts(it).parts.forEach(p=>{
+    const e=matAgg.get(p.name)||{name:p.name,total:0};
+    e.total+=p.len*p.qty;matAgg.set(p.name,e);
+  });});
+  p2+='<h4>Погонные материалы</h4><div class="table-wrap"><table class="spec small"><thead><tr><th>Материал</th><th>Итого, см</th></tr></thead><tbody>';
+  Array.from(matAgg.values()).sort((a,b)=>a.name<b.name?-1:1).forEach(m=>{p2+='<tr><td>'+esc(m.name)+'</td><td>'+fmtCm(m.total)+'</td></tr>';});
+  p2+='</tbody></table></div>';
+  /* памятка по зебре (размеры в см) */
+  const hasZ1=state.items.some(i=>i.type==='zebra'),hasZ2=state.items.some(i=>i.type==='zebra2');
+  if(hasZ1||hasZ2){
+    p2+='<h3>Памятка по раскрою зебры</h3>';
+    if(hasZ1){
+      p2+='<div class="memo"><b>UNI-зебра</b><ol>'
+        +'<li>Первый рез — по полосе; край полотна пометить «Т» (эта сторона крепится на трубу).</li>'
+        +'<li>Отрезать полотно длиной В × 2 + 20 см.</li>'
+        +'<li>Сложить полотно пополам с совмещением полос. <b>Растягивать полотно запрещено.</b></li>'
+        +'<li>Рез по ширине: Ш − 1,5 см.</li>'
+        +'<li>Второй рез по высоте: в размер <b>В + 1 см</b> по границе полосы.</li></ol></div>';
+    }
+    if(hasZ2){
+      p2+='<div class="memo"><b>UNI II-зебра</b><ol>'
+        +'<li>Первый рез — по полосе; край полотна пометить «Т» (эта сторона крепится на трубу).</li>'
+        +'<li>Отрезать полотно длиной В × 2 + 20 см.</li>'
+        +'<li>Сложить пополам с совмещением полос. Растягивать запрещено.</li>'
+        +'<li>Рез по ширине: Ш − 1,5 см.</li>'
+        +'<li>Второй рез по высоте: в размер <b class="danger">В − 1 см</b> по границе полосы. <b class="danger">Важное отличие от UNI-зебра: минус 1 см, а не плюс!</b></li></ol></div>';
+    }
+  }
+  p2+='</div>';
+  pa.innerHTML=p1+p2;
+}
+
+/* ============ отрисовка редактора (ввод в см) ============ */
+function renderFabrics(){
+  const c=document.getElementById('fabricList');c.innerHTML='';
+  if(!state.fabrics.length){c.innerHTML='<div class="muted">Тканей пока нет. Добавьте первую — список сохранится и будет доступен в следующих заказах.</div>';return;}
+  state.fabrics.forEach((f,idx)=>{
+    const wv=isFinite(f.width)?fmt(f.width*100):'';
+    const div=document.createElement('div');div.className='item-card';
+    div.innerHTML='<div class="row" style="align-items:flex-end">'
+      +'<div style="flex:2"><label>Название ткани</label><input type="text" data-f="'+idx+'" data-k="name" value="'+esc(f.name)+'" placeholder="Например, Зебра серая"></div>'
+      +'<div style="flex:1"><label>Ширина рулона, см</label><input type="text" inputmode="decimal" list="stdWidths" data-f="'+idx+'" data-k="width" value="'+wv+'" placeholder="280"></div>'
+      +'<div style="flex:0;min-width:auto"><label>&nbsp;</label><button class="btn danger small" data-del-f="'+f.id+'">Удалить</button></div>'
+      +'</div>';
+    c.appendChild(div);
+  });
+  c.querySelectorAll('input[data-f]').forEach(inp=>{
+    inp.addEventListener('input',()=>{
+      const f=state.fabrics[+inp.dataset.f],k=inp.dataset.k;
+      f[k]=(k==='width')?parseNum(inp.value)/100:inp.value;
+      saveFabrics();saveDraft();
+    });
+  });
+  c.querySelectorAll('[data-del-f]').forEach(b=>b.addEventListener('click',()=>{
+    const id=b.dataset.delF,f=state.fabrics.find(x=>x.id===id);
+    const used=state.items.some(i=>i.fabricId===id);
+    const msg=used?'Ткань «'+(f?f.name:'')+'» используется в изделиях текущего заказа. Всё равно удалить?':'Удалить ткань «'+(f?f.name:'')+'»?';
+    if(confirm(msg)){state.fabrics=state.fabrics.filter(x=>x.id!==id);saveFabrics();renderFabrics();renderItems();saveDraft();}
+  }));
+}
+
+function renderItems(){
+  const c=document.getElementById('itemList');c.innerHTML='';
+  if(!state.items.length){c.innerHTML='<div class="muted">Изделий пока нет — добавьте первое.</div>';return;}
+  state.items.forEach((it,idx)=>{
+    const div=document.createElement('div');div.className='item-card';div.dataset.item=it.id;
+    const fabOpts=['<option value="">— выберите ткань —</option>'].concat(state.fabrics.map(f=>'<option value="'+f.id+'"'+(it.fabricId===f.id?' selected':'')+'>'+esc(f.name||'Ткань')+' ('+fmtCm(f.width)+' см)</option>')).join('');
+    const typeOpts=['<option value="">— выберите тип —</option>'].concat(Object.keys(TYPES).map(k=>'<option value="'+k+'"'+(it.type===k?' selected':'')+'>'+TYPES[k]+'</option>')).join('');
+    div.innerHTML='<div class="item-head"><b>Изделие №'+(idx+1)+'</b><button class="btn danger small" data-del-i="'+it.id+'">Удалить</button></div>'
+      +'<div class="row">'
+      +'<div><label>Тип</label><select data-i="'+it.id+'" data-k="type">'+typeOpts+'</select></div>'
+      +'</div>'
+      +'<div class="row row-pair" style="margin-top:6px">'
+      +'<div><label>Ширина, см</label><input type="text" inputmode="decimal" data-i="'+it.id+'" data-k="w" value="'+(isFinite(it.w)?fmt(it.w*100):'')+'" placeholder="150"></div>'
+      +'<div><label>Высота, см</label><input type="text" inputmode="decimal" data-i="'+it.id+'" data-k="h" value="'+(isFinite(it.h)?fmt(it.h*100):'')+'" placeholder="220"></div>'
+      +'</div>'
+      +'<div class="row row-pair" style="margin-top:6px">'
+      +'<div><label>Ткань</label><select data-i="'+it.id+'" data-k="fabricId">'+fabOpts+'</select></div>'
+      +'<div><label>Цепь управления</label><select data-i="'+it.id+'" data-k="chain">'
+        +'<option value="">— выберите —</option><option value="right"'+(it.chain==='right'?' selected':'')+'>Правое</option>'
+        +'<option value="left"'+(it.chain==='left'?' selected':'')+'>Левое</option></select></div>'
+      +'</div>';
+    c.appendChild(div);
+  });
+  c.querySelectorAll('[data-i]').forEach(el=>{
+    const it=state.items.find(x=>x.id===el.dataset.i),k=el.dataset.k;
+    const ev=el.tagName==='SELECT'?'change':'input';
+    el.addEventListener(ev,()=>{it[k]=(k==='w'||k==='h')?parseNum(el.value)/100:el.value;saveDraft();});
+  });
+  c.querySelectorAll('[data-del-i]').forEach(b=>b.addEventListener('click',()=>{
+    const idx=state.items.findIndex(x=>x.id===b.dataset.delI);
+    if(confirm('Удалить изделие №'+(idx+1)+'?')){state.items.splice(idx,1);renderItems();saveDraft();}
+  }));
+}
+
+function renderOrdersList(){
+  const c=document.getElementById('ordersList'),list=loadOrders();
+  if(!list.length){c.innerHTML='<div class="muted">Сохранённых заказов нет. Заполните заказ и нажмите «Сохранить заказ».</div>';return;}
+  c.innerHTML='';
+  list.forEach(o=>{
+    const div=document.createElement('div');div.className='item-card';
+    div.innerHTML='<div class="item-head"><b>'+esc(o.name||'Без названия')+'</b><span class="muted">'+fmtDate(o.date)+' · изделий: '+(o.items?o.items.length:0)+'</span></div>'
+      +'<button class="btn small" data-open="'+o.id+'">Открыть</button> <button class="btn danger small" data-del-o="'+o.id+'">Удалить</button>';
+    c.appendChild(div);
+  });
+  c.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>openOrder(b.dataset.open)));
+  c.querySelectorAll('[data-del-o]').forEach(b=>b.addEventListener('click',()=>{
+    const o=loadOrders().find(x=>x.id===b.dataset.delO);
+    if(confirm('Удалить заказ «'+(o?o.name:'')+'»? Восстановить будет нельзя.')){
+      localStorage.setItem(LS_ORD,JSON.stringify(loadOrders().filter(x=>x.id!==b.dataset.delO)));
+      if(state.orderId===b.dataset.delO)state.orderId=null;
+      renderOrdersList();saveDraft();flash('Заказ удалён');
+      if(cloudUrl())cloudPost({action:'deleteOrder',id:b.dataset.delO}).catch(()=>flash('Не удалось удалить из общей базы — удалите позже с другого устройства'));
+    }
+  }));
+}
+
+/* ============ заказы ============ */
+function saveOrder(){
+  const name=(state.name||'').trim()||('Заказ от '+fmtDate(state.date||todayStr()));
+  const list=loadOrders();
+  let orderObj;
+  if(state.orderId&&list.some(o=>o.id===state.orderId)){
+    const o=list.find(o=>o.id===state.orderId);
+    o.name=name;o.date=state.date||todayStr();o.fabrics=copy(state.fabrics);o.items=copy(state.items);o.savedAt=Date.now();
+    orderObj=o;
+  }else{
+    state.orderId=uid();
+    orderObj={id:state.orderId,name,date:state.date||todayStr(),fabrics:copy(state.fabrics),items:copy(state.items),savedAt:Date.now()};
+    list.unshift(orderObj);
+  }
+  localStorage.setItem(LS_ORD,JSON.stringify(list));
+  renderOrdersList();saveDraft();
+  if(cloudUrl()){flash('Сохраняю в общую базу…');syncPush(orderObj);}
+  else{flash('Заказ сохранён: '+name);setCloudStatus('fail','база не настроена');}
+}
+function openOrder(id){
+  const o=loadOrders().find(x=>x.id===id);
+  if(!o)return;
+  state={orderId:o.id,name:o.name||'',date:o.date||todayStr(),items:o.items||[],fabrics:[]};
+  const global=loadFabrics(),map={};
+  global.forEach(f=>map[f.id]=f);
+  (o.fabrics||[]).forEach(f=>map[f.id]=f);
+  state.fabrics=Object.values(map);
+  saveFabrics();
+  document.getElementById('orderName').value=state.name;
+  document.getElementById('orderDate').value=state.date;
+  renderFabrics();renderItems();renderOrdersList();saveDraft();
+  document.getElementById('secOrders').hidden=true;
+  flash('Открыт заказ: '+(o.name||'без названия'));
+  calculate();
+}
+function newOrder(){
+  if(state.items.length&&!confirm('Создать новый заказ? Изделия текущего (несохранённого) заказа будут потеряны.'))return;
+  state={orderId:null,name:'',date:todayStr(),fabrics:state.fabrics,items:[]};
+  document.getElementById('orderName').value='';
+  document.getElementById('orderDate').value=state.date;
+  renderItems();saveDraft();flash('Новый заказ создан');
+}
+
+/* ============ инициализация ============ */
+function init(){
+  const draft=loadDraft();
+  if(draft){state=draft;if(!state.fabrics)state.fabrics=loadFabrics();}
+  else{
+    state={orderId:null,name:'',date:todayStr(),fabrics:loadFabrics(),items:[]};
+    if(!state.fabrics.length)state.fabrics=[{id:uid(),name:'Ткань 1',width:2.8}];
+    saveFabrics();
+  }
+  document.getElementById('orderName').value=state.name||'';
+  document.getElementById('orderDate').value=state.date||todayStr();
+  document.getElementById('orderName').addEventListener('input',e=>{state.name=e.target.value;saveDraft();});
+  document.getElementById('orderDate').addEventListener('change',e=>{state.date=e.target.value;saveDraft();});
+  document.getElementById('btnAddFabric').addEventListener('click',()=>{state.fabrics.push({id:uid(),name:'',width:NaN});renderFabrics();renderItems();saveDraft();});
+  /* новое изделие наследует тип и ткань от предыдущего; значения остаются редактируемыми */
+  document.getElementById('btnAddItem').addEventListener('click',()=>{
+    const prev=state.items[state.items.length-1]||{};
+    state.items.push({id:uid(),type:prev.type||'',w:NaN,h:NaN,fabricId:prev.fabricId||'',chain:''});
+    renderItems();saveDraft();
+  });
+  document.getElementById('btnCalc').addEventListener('click',calculate);
+  document.getElementById('btnSave').addEventListener('click',saveOrder);
+  document.getElementById('btnNew').addEventListener('click',newOrder);
+  document.getElementById('btnOrders').addEventListener('click',()=>{
+    const s=document.getElementById('secOrders');s.hidden=!s.hidden;renderOrdersList();
+    if(!s.hidden&&cloudUrl())syncDown(true);
+  });
+  document.getElementById('btnPrint').addEventListener('click',()=>{
+    const errs=validate();
+    if(errs.length){alert('Исправьте ошибки перед печатью:\n\n'+errs.join('\n'));calculate();return;}
+    calculate();window.print();
+  });
+  renderFabrics();renderItems();renderOrdersList();
+  if(state.items.length)calculate();else renderPrintArea(null);
+  /* автоматическая проверка базы при каждом открытии файла */
+  if(cloudUrl())syncDown(true);
+  else setCloudStatus('fail','база не настроена');
+}
+init();
+</script>
+</body>
+</html>
