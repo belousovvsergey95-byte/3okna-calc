@@ -1,21 +1,43 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3okna.pro</title>
 <style>
+  /* ---------- светлая тема (по умолчанию) ---------- */
   :root{
-    --acc:#2f5fd0;--acc-dark:#254ba6;
-    --dan:#d64545;--ok:#2f9e5b;--warn-bg:#fdf3f2;
-    --bg:#f4f6f9;--card:#ffffff;--line:#e6eaf0;--line-strong:#d5dce5;
+    --acc:#2f5fd0;--acc-dark:#254ba6;--acc-soft:rgba(47,95,208,.12);
+    --dan:#d64545;--dan-soft:#fdf3f2;--dan-line:#f0cdca;
+    --ok:#2f9e5b;--ok-soft:#f2faf5;--ok-line:#cde9d6;
+    --bg:#f4f6f9;--card:#ffffff;--card-alt:#fbfcfe;
+    --line:#e6eaf0;--line-strong:#d5dce5;--line-table:#b9c1cc;
     --ink:#1b2733;--ink-soft:#5b6a7d;--ink-faint:#8b96a5;
+    --hover:#f5f7fa;--btn-hover-border:#c6cfd9;
+    --flash-bg:#202b38;--flash-ink:#ffffff;
+    --th-bg:#eef1f5;--shadow:rgba(20,30,45,.04);--shadow-flash:rgba(20,30,45,.25);
+    --refresh-hover:#f0f4fa;
+  }
+  /* ---------- тёмная тема ---------- */
+  [data-theme="dark"]{
+    --acc:#6f9bf0;--acc-dark:#8fb3f4;--acc-soft:rgba(111,155,240,.18);
+    --dan:#e06c6c;--dan-soft:#3a2224;--dan-line:#5c3537;
+    --ok:#57c07d;--ok-soft:#1f3328;--ok-line:#2f5240;
+    --bg:#161b22;--card:#1e242e;--card-alt:#232a35;
+    --line:#2c3441;--line-strong:#3a4351;--line-table:#4a5464;
+    --ink:#e4e9f0;--ink-soft:#a3b0c0;--ink-faint:#77839200;
+    --ink-faint:#7d8a99;
+    --hover:#28303c;--btn-hover-border:#4a5464;
+    --flash-bg:#e4e9f0;--flash-ink:#1b2733;
+    --th-bg:#262e39;--shadow:rgba(0,0,0,.25);--shadow-flash:rgba(0,0,0,.5);
+    --refresh-hover:#28303c;
   }
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
   body{
     margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
     background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45;
+    transition:background .2s,color .2s;
   }
   /* ---------- шапка ---------- */
   header{
@@ -32,35 +54,46 @@
     display:inline-block;flex:0 0 auto;
   }
   header .btn{padding:7px 14px;font-size:14px;min-height:34px}
-  /* связка «индикатор базы + кнопка обновления» прижата влево */
   .cloud-group{display:inline-flex;align-items:center;gap:8px;margin-right:auto}
-  /* индикатор базы */
   .cloud-badge{
     display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-soft);
     cursor:default;padding:4px 12px;border-radius:999px;border:1px solid var(--line);
-    background:#fbfcfd;user-select:none;
+    background:var(--card-alt);user-select:none;
   }
   .cloud-badge .dot{width:8px;height:8px;border-radius:50%;background:#aab3bf;flex:0 0 auto;transition:background .3s}
-  .cloud-badge.st-ok{color:var(--ok);border-color:#cbe7d6;background:#f4fbf6}
+  .cloud-badge.st-ok{color:var(--ok);border-color:var(--ok-line);background:var(--ok-soft)}
   .cloud-badge.st-ok .dot{background:var(--ok)}
-  .cloud-badge.st-fail{color:var(--dan);border-color:#ecd3d1;background:var(--warn-bg)}
+  .cloud-badge.st-fail{color:var(--dan);border-color:var(--dan-line);background:var(--dan-soft)}
   .cloud-badge.st-fail .dot{background:var(--dan)}
-  /* кнопка принудительной проверки базы */
+  /* кнопка проверки базы */
   .cloud-refresh{
     display:inline-flex;align-items:center;justify-content:center;
     width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
-    background:#fff;color:var(--ink-soft);cursor:pointer;flex:0 0 auto;
+    background:var(--card);color:var(--ink-soft);cursor:pointer;flex:0 0 auto;
     transition:background .15s,color .15s;padding:0;
   }
-  .cloud-refresh:hover{background:#f0f4fa;color:var(--acc);border-color:#c6cfd9}
+  .cloud-refresh:hover{background:var(--refresh-hover);color:var(--acc);border-color:var(--btn-hover-border)}
   .cloud-refresh.spinning svg{animation:spin .9s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
+  /* кнопка переключения темы */
+  .theme-toggle{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
+    background:var(--card);color:var(--ink-soft);cursor:pointer;flex:0 0 auto;
+    transition:background .15s,color .15s;padding:0;
+  }
+  .theme-toggle:hover{background:var(--refresh-hover);color:var(--acc);border-color:var(--btn-hover-border)}
+  /* иконки: показываем луну в светлой теме, солнце в тёмной */
+  .theme-toggle .icon-moon{display:block}
+  .theme-toggle .icon-sun{display:none}
+  [data-theme="dark"] .theme-toggle .icon-moon{display:none}
+  [data-theme="dark"] .theme-toggle .icon-sun{display:block}
 
   main{max-width:960px;margin:0 auto;padding:20px 16px 48px}
   /* ---------- карточки ---------- */
   .card{
     background:var(--card);border:1px solid var(--line);border-radius:14px;
-    padding:20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(20,30,45,.04);
+    padding:20px;margin-bottom:16px;box-shadow:0 1px 2px var(--shadow);
   }
   h2{font-size:15px;font-weight:700;margin:0 0 14px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint)}
   h3{font-size:16px;margin:20px 0 8px;font-weight:600}
@@ -68,39 +101,41 @@
   label{display:block;font-size:11.5px;color:var(--ink-faint);margin:8px 0 4px;letter-spacing:.05em;text-transform:uppercase;font-weight:600}
   input,select{
     width:100%;padding:10px 12px;font-size:16px;border:1px solid var(--line-strong);
-    border-radius:9px;background:#fff;color:var(--ink);transition:border-color .15s,box-shadow .15s;
+    border-radius:9px;background:var(--card);color:var(--ink);transition:border-color .15s,box-shadow .15s;
   }
-  input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(47,95,208,.12)}
+  input::placeholder{color:var(--ink-faint)}
+  input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+  select option{background:var(--card);color:var(--ink)}
   .row{display:flex;gap:12px;flex-wrap:wrap}
   .row>div{flex:1;min-width:160px}
   /* ---------- кнопки ---------- */
   .btn{
     padding:10px 18px;font-size:15px;border:1px solid var(--line-strong);border-radius:10px;
-    background:#fff;color:var(--ink);cursor:pointer;min-height:44px;font-weight:500;
+    background:var(--card);color:var(--ink);cursor:pointer;min-height:44px;font-weight:500;
     transition:background .15s,border-color .15s,transform .05s;
   }
-  .btn:hover{background:#f5f7fa;border-color:#c6cfd9}
+  .btn:hover{background:var(--hover);border-color:var(--btn-hover-border)}
   .btn:active{transform:translateY(1px)}
-  .btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;box-shadow:0 1px 2px rgba(47,95,208,.25)}
+  .btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;box-shadow:0 1px 2px var(--shadow)}
   .btn.primary:hover{background:var(--acc-dark);border-color:var(--acc-dark)}
-  .btn.danger{color:var(--dan);border-color:#e7c7c5;background:#fff}
-  .btn.danger:hover{background:var(--warn-bg)}
+  .btn.danger{color:var(--dan);border-color:var(--dan-line);background:var(--card)}
+  .btn.danger:hover{background:var(--dan-soft)}
   .btn.small{padding:7px 13px;font-size:13.5px;min-height:36px;border-radius:8px}
   /* ---------- блоки изделий и тканей ---------- */
   .item-card{
     border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;
-    background:#fbfcfe;
+    background:var(--card-alt);
   }
   .item-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;flex-wrap:wrap}
   .item-head b{font-size:15px}
   .muted{color:var(--ink-faint);font-size:14.5px}
-  .err{color:var(--dan);background:var(--warn-bg);border:1px solid #f0cdca;border-radius:10px;padding:12px 16px;margin:8px 0}
-  .ok{color:var(--ok);background:#f2faf5;border:1px solid #cde9d8;border-radius:10px;padding:12px 16px;margin:8px 0}
-  .invalid{border-color:var(--dan)!important;background:var(--warn-bg)!important}
+  .err{color:var(--dan);background:var(--dan-soft);border:1px solid var(--dan-line);border-radius:10px;padding:12px 16px;margin:8px 0}
+  .ok{color:var(--ok);background:var(--ok-soft);border:1px solid var(--ok-line);border-radius:10px;padding:12px 16px;margin:8px 0}
+  .invalid{border-color:var(--dan)!important;background:var(--dan-soft)!important}
   .flash{
     position:fixed;left:50%;bottom:22px;transform:translateX(-50%);
-    background:#202b38;color:#fff;padding:11px 20px;border-radius:999px;
-    font-size:14.5px;z-index:50;max-width:92vw;box-shadow:0 6px 20px rgba(20,30,45,.25);
+    background:var(--flash-bg);color:var(--flash-ink);padding:11px 20px;border-radius:999px;
+    font-size:14.5px;z-index:50;max-width:92vw;box-shadow:0 6px 20px var(--shadow-flash);
   }
   /* нижняя панель действий */
   .bottom-bar{
@@ -110,24 +145,32 @@
   .bottom-bar .btn{min-width:170px}
   /* ---------- печатные листы ---------- */
   #printArea{max-width:960px;margin:0 auto;padding:0 16px 40px}
-  .sheet{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px;margin:16px 0;box-shadow:0 1px 2px rgba(20,30,45,.04)}
+  .sheet{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:16px 0;box-shadow:0 1px 2px var(--shadow)}
   .doc-head{font-size:16px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
   .roll-block{border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:16px}
   .roll-title{font-size:14.5px;font-weight:600;margin-bottom:6px;color:var(--ink-soft)}
   .big-total{font-size:19px;margin:4px 0 10px}
   .rows-note{font-size:13px;color:var(--ink-soft);margin-top:8px}
-  .print-err{color:var(--dan);background:var(--warn-bg);border:1px solid #f0cdca;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:10px}
+  .print-err{color:var(--dan);background:var(--dan-soft);border:1px solid var(--dan-line);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:10px}
   .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
   table.spec{width:100%;min-width:640px;border-collapse:collapse;font-size:12.5px;margin:8px 0}
-  .spec th,.spec td{border:1px solid #b9c1cc;padding:5px 8px;text-align:left;vertical-align:top;white-space:nowrap}
-  .spec th{background:#eef1f5;font-weight:600}
+  .spec th,.spec td{border:1px solid var(--line-table);padding:5px 8px;text-align:left;vertical-align:top;white-space:nowrap}
+  .spec th{background:var(--th-bg);font-weight:600}
   .spec.small th,.spec.small td{font-size:12px;padding:4px 8px}
   .spec.small{min-width:0}
-  .memo{border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:12px 16px;margin:10px 0;font-size:14px;background:#fbfcfe}
+  .memo{border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:12px 16px;margin:10px 0;font-size:14px;background:var(--card-alt)}
   .memo ol{margin:6px 0 2px 20px;padding:0}
   .danger{color:var(--dan)}
-  /* ---------- печать ---------- */
+  /* ---------- печать (всегда светлая) ---------- */
   @media print{
+    :root{
+      --bg:#fff;--card:#fff;--card-alt:#fff;
+      --line:#e6eaf0;--line-strong:#d5dce5;--line-table:#b9c1cc;
+      --ink:#1b2733;--ink-soft:#5b6a7d;--ink-faint:#8b96a5;
+      --dan:#d64545;--dan-soft:#fdf3f2;--dan-line:#f0cdca;
+      --ok:#2f9e5b;--ok-soft:#f2faf5;--ok-line:#cde9d6;
+      --th-bg:#eef1f5;--acc:#2f5fd0;
+    }
     @page{size:A4 portrait;margin:12mm}
     @page lands{size:A4 landscape;margin:10mm}
     body{background:#fff;font-size:12px}
@@ -187,6 +230,10 @@
     <button class="cloud-refresh" id="btnCloudRefresh" title="Проверить доступность базы" aria-label="Проверить базу">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
     </button>
+    <button class="theme-toggle" id="btnTheme" title="Переключить тему" aria-label="Переключить тему">
+      <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></svg>
+    </button>
   </span>
   <button class="btn" id="btnNew">Новый заказ</button>
   <button class="btn" id="btnSave">Сохранить заказ</button>
@@ -233,7 +280,7 @@
 <script>
 'use strict';
 /* ============ данные и хранение ============ */
-const LS_ORD='shF_orders', LS_DRAFT='shF_draft';
+const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра'};
@@ -254,6 +301,13 @@ function saveDraft(){try{localStorage.setItem(LS_DRAFT,JSON.stringify(state));}c
 function loadDraft(){try{const d=JSON.parse(localStorage.getItem(LS_DRAFT));if(d&&d.items)return d;}catch(e){}return null;}
 let flashT=null;
 function flash(t){let f=document.querySelector('.flash');if(!f){f=document.createElement('div');f.className='flash';document.body.appendChild(f);}f.textContent=t;clearTimeout(flashT);flashT=setTimeout(()=>f.remove(),2500);}
+
+/* ============ тема оформления ============ */
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  try{localStorage.setItem(LS_THEME,t);}catch(e){}
+}
+function currentTheme(){return document.documentElement.getAttribute('data-theme')||'light';}
 
 /* ============ индикатор состояния базы ============ */
 function setCloudStatus(mode,text){
@@ -435,7 +489,7 @@ function calculate(){
   return rolls;
 }
 
-/* ============ SVG-карта кроя (размеры в см) ============ */
+/* ============ SVG-карта кроя (размеры в см; всегда печатается в светлых тонах) ============ */
 function rollSVG(roll,ri){
   const W=roll.width,total=roll.total;
   const s=Math.min(760/total,340/W);
@@ -681,6 +735,14 @@ function newOrder(){
 
 /* ============ инициализация ============ */
 function init(){
+  /* тема: восстановить выбор или оставить светлую */
+  let theme='light';
+  try{theme=localStorage.getItem(LS_THEME)==='dark'?'dark':'light';}catch(e){}
+  applyTheme(theme);
+  document.getElementById('btnTheme').addEventListener('click',()=>{
+    applyTheme(currentTheme()==='dark'?'light':'dark');
+  });
+
   const draft=loadDraft();
   if(draft){state=draft;if(!Array.isArray(state.fabrics))state.fabrics=[];}
   document.getElementById('orderName').value=state.name||'';
