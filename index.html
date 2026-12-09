@@ -187,6 +187,7 @@
   #itemList .item-card .btn.small,#fabricList .item-card .btn.small{padding:6px 12px;min-height:32px;font-size:13px;border-radius:7px}
   #itemList .item-card .btn.icon-del,#fabricList .item-card .btn.icon-del{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;min-width:32px}
   #itemList .item-card .btn.icon-del svg,#fabricList .item-card .btn.icon-del svg{width:16px;height:16px}
+  #itemList .item-head>span{display:inline-flex;align-items:center}
   #btnAddFabric,#btnAddItem{padding:6px 12px;font-size:13.5px;min-height:32px;border-radius:8px}
   #itemList .item-card .muted,#fabricList .item-card .muted{font-size:12.5px}
   /* ---------- печать (всегда светлая) ---------- */
@@ -357,7 +358,7 @@
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='3.3';
+const APP_VERSION='3.4';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
