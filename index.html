@@ -237,18 +237,18 @@ header h1::before{
     header .btn{flex:1 1 44%}
     .bottom-bar .btn{flex:1 1 100%}
   }
-  /* ---------- компактный вид: изделия и ткани ---------- */
-  #itemList .item-card,#fabricList .item-card{padding:10px;margin-bottom:8px;border-radius:10px}
-  #itemList .item-card .row,#fabricList .item-card .row{gap:8px}
-  #itemList .item-head,#fabricList .item-head{margin-bottom:6px;gap:8px}
-  #itemList .item-head b,#fabricList .item-head b{font-size:14px}
-  #itemList .item-card label,#fabricList .item-card label{margin:4px 0 2px;font-size:10.5px;letter-spacing:.03em}
+    /* ---------- компактный вид: изделия и ткани ---------- */
+  #itemList .item-card,#fabricList .item-card{padding:7px 9px;margin-bottom:6px;border-radius:9px}
+  #itemList .item-card .row,#fabricList .item-card .row{gap:6px}
+  #itemList .item-head,#fabricList .item-head{margin-bottom:4px;gap:6px}
+  #itemList .item-head b,#fabricList .item-head b{font-size:13.5px}
+  #itemList .item-card label,#fabricList .item-card label{margin:2px 0 1px;font-size:10px;letter-spacing:.02em}
   #itemList .item-card input,#itemList .item-card select,
-  #fabricList .item-card input,#fabricList .item-card select{padding:7px 9px;font-size:15px;border-radius:8px}
-  #itemList .item-card .row-pair,#fabricList .item-card .row-pair{margin-top:4px!important}
-  #itemList .item-card .row-pair>div,#fabricList .item-card .row-pair>div{min-width:calc(50% - 4px)}
-  #itemList .item-card .btn.small,#fabricList .item-card .btn.small{padding:5px 10px;min-height:30px;font-size:12.5px}
-  #itemList .item-card .muted,#fabricList .item-card .muted{font-size:13px}
+  #fabricList .item-card input,#fabricList .item-card select{padding:5px 8px;font-size:14px;border-radius:7px;min-height:0}
+  #itemList .item-card .row-pair,#fabricList .item-card .row-pair{margin-top:3px!important}
+  #itemList .item-card .row-pair>div,#fabricList .item-card .row-pair>div{min-width:calc(50% - 3px)}
+  #itemList .item-card .btn.small,#fabricList .item-card .btn.small{padding:3px 8px;min-height:26px;font-size:12px;border-radius:6px}
+  #itemList .item-card .muted,#fabricList .item-card .muted{font-size:12.5px}
 </style>
 </head>
 <body>
@@ -354,7 +354,7 @@ header h1::before{
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='3.1';
+const APP_VERSION='3.2';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
