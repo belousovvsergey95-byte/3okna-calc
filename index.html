@@ -25,8 +25,7 @@
     --ok:#57c07d;--ok-soft:#1f3328;--ok-line:#2f5240;
     --bg:#161b22;--card:#1e242e;--card-alt:#232a35;
     --line:#2c3441;--line-strong:#3a4351;--line-table:#4a5464;
-    --ink:#e4e9f0;--ink-soft:#a3b0c0;--ink-faint:#77839200;
-    --ink-faint:#7d8a99;
+    --ink:#e4e9f0;--ink-soft:#a3b0c0;--ink-faint:#7d8a99;
     --hover:#28303c;--btn-hover-border:#4a5464;
     --flash-bg:#e4e9f0;--flash-ink:#1b2733;
     --th-bg:#262e39;--shadow:rgba(0,0,0,.25);--shadow-flash:rgba(0,0,0,.5);
@@ -83,7 +82,6 @@
     transition:background .15s,color .15s;padding:0;
   }
   .theme-toggle:hover{background:var(--refresh-hover);color:var(--acc);border-color:var(--btn-hover-border)}
-  /* иконки: показываем луну в светлой теме, солнце в тёмной */
   .theme-toggle .icon-moon{display:block}
   .theme-toggle .icon-sun{display:none}
   [data-theme="dark"] .theme-toggle .icon-moon{display:none}
@@ -128,6 +126,7 @@
   }
   .item-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;flex-wrap:wrap}
   .item-head b{font-size:15px}
+  .badge-pend{font-size:11px;padding:3px 8px;border-radius:999px;border:1px dashed var(--btn-hover-border);color:var(--ink-soft);background:var(--card-alt);white-space:nowrap}
   .muted{color:var(--ink-faint);font-size:14.5px}
   .err{color:var(--dan);background:var(--dan-soft);border:1px solid var(--dan-line);border-radius:10px;padding:12px 16px;margin:8px 0}
   .ok{color:var(--ok);background:var(--ok-soft);border:1px solid var(--ok-line);border-radius:10px;padding:12px 16px;margin:8px 0}
@@ -137,7 +136,6 @@
     background:var(--flash-bg);color:var(--flash-ink);padding:11px 20px;border-radius:999px;
     font-size:14.5px;z-index:50;max-width:92vw;box-shadow:0 6px 20px var(--shadow-flash);
   }
-  /* нижняя панель действий */
   .bottom-bar{
     display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;
     padding:4px 2px;
@@ -280,7 +278,7 @@
 <script>
 'use strict';
 /* ============ данные и хранение ============ */
-const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme';
+const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра'};
@@ -299,6 +297,9 @@ function fmtDate(ds){if(!ds)return fmtDate(todayStr());const p=ds.split('-');ret
 function loadOrders(){try{return JSON.parse(localStorage.getItem(LS_ORD))||[];}catch(e){return[];}}
 function saveDraft(){try{localStorage.setItem(LS_DRAFT,JSON.stringify(state));}catch(e){}}
 function loadDraft(){try{const d=JSON.parse(localStorage.getItem(LS_DRAFT));if(d&&d.items)return d;}catch(e){}return null;}
+/* очередь удалений: заказы, удалённые локально, но ещё не удалённые на сервере (нет сети) */
+function loadPDel(){try{const a=JSON.parse(localStorage.getItem(LS_PDEL));return Array.isArray(a)?a:[];}catch(e){return[];}}
+function savePDel(a){try{localStorage.setItem(LS_PDEL,JSON.stringify(a));}catch(e){}}
 let flashT=null;
 function flash(t){let f=document.querySelector('.flash');if(!f){f=document.createElement('div');f.className='flash';document.body.appendChild(f);}f.textContent=t;clearTimeout(flashT);flashT=setTimeout(()=>f.remove(),2500);}
 
@@ -331,6 +332,14 @@ function workspaceVisible(){
 }
 
 /* ============ общая база (Google Таблица + Apps Script) ============ */
+/* ЛОГИКА СИНХРОНИЗАЦИИ:
+   1. База — источник истины. Всё, что есть на сервере, попадает на устройство.
+   2. Локально дополнительно хранятся заказы с пометкой «не в базе» (synced=false):
+      созданные офлайн или не подтверждённые сервером. Они никогда не пропадают.
+   3. Если локальная версия заказа новее серверной (редактирование офлайн) — берётся локальная.
+   4. Удаление: заказ убирается локально сразу и ставится в «очередь удалений»;
+      на сервере он удаляется при первой возможности (сейчас или при следующей проверке базы).
+      Пока заказ числится в очереди, он не возвращается из базы в локальный список. */
 function cloudUrl(){return CLOUD_URL_DEFAULT||'';}
 function cloudGet(){
   return new Promise((resolve,reject)=>{
@@ -350,20 +359,53 @@ function cloudPost(req){
     xhr.send(JSON.stringify(req));
   });
 }
-function mergeOrders(a,b){
-  const m={};
-  a.forEach(o=>m[o.id]=o);
-  (b||[]).forEach(o=>{if(!o||!o.id)return;const c=m[o.id];if(!c)m[o.id]=o;else if((o.savedAt||0)>(c.savedAt||0))m[o.id]=o;});
-  return Object.values(m);
+/* тихая отправка (без уведомлений) — для подтягивания локальной версии на сервер */
+function pushOrderSilent(o){
+  return cloudPost({action:'saveOrder',order:o}).then(res=>{
+    if(res&&res.ok){
+      o.synced=true;
+      const list=loadOrders(),i=list.findIndex(x=>x.id===o.id);
+      if(i>=0){list[i]=o;localStorage.setItem(LS_ORD,JSON.stringify(list));renderOrdersList();}
+      return true;
+    }
+    return false;
+  }).catch(()=>false);
 }
 function syncDown(silent){
   setCloudStatus('','проверяю базу…');
   return cloudGet().then(d=>{
-    const mergedO=mergeOrders(loadOrders(),d.orders||[]);
-    localStorage.setItem(LS_ORD,JSON.stringify(mergedO));
+    const server=d.orders||[];
+    const sMap={};server.forEach(o=>{if(o&&o.id){o.synced=true;sMap[o.id]=o;}});
+    const pd=loadPDel(),pdSet={};pd.forEach(id=>{pdSet[id]=true;});
+    const local=loadOrders();
+    const merged=[];
+    /* 1. всё, что есть на сервере */
+    Object.keys(sMap).forEach(id=>{
+      if(pdSet[id])return; /* помечен к удалению — не возвращаем */
+      const s=sMap[id],l=local.find(x=>x.id===id);
+      if(l&&(l.savedAt||0)>(s.savedAt||0)){
+        /* локальная версия новее (редактирование офлайн) — берём её */
+        const take=Object.assign({},l,{synced:l.synced===true});
+        merged.push(take);
+        if(take.synced)pushOrderSilent(copy(take)); /* подтягиваем новую версию на сервер */
+      }else{
+        merged.push(s);
+      }
+    });
+    /* 2. локальные заказы, которых нет на сервере: остаются, если не подтверждены как «в базе» */
+    local.forEach(o=>{
+      if(!o||!o.id)return;
+      if(sMap[o.id]||pdSet[o.id])return;
+      if(!o.synced)merged.push(o);
+    });
+    merged.sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
+    localStorage.setItem(LS_ORD,JSON.stringify(merged));
     renderOrdersList();
-    setCloudStatus('ok','база на связи · заказов '+mergedO.length);
-    if(!silent)flash('Синхронизировано с общей базой: заказов '+mergedO.length);
+    /* в индикаторе показываем только количество заказов в базе */
+    const inBase=merged.filter(o=>o.synced).length;
+    const pend=merged.filter(o=>!o.synced).length;
+    setCloudStatus('ok','база на связи · в базе: '+inBase+(pend?' · не в базе: '+pend:''));
+    if(!silent)flash('Синхронизировано с общей базой: в базе '+inBase+(pend?', не в базе: '+pend:''));
     return true;
   }).catch(e=>{
     setCloudStatus('fail','база недоступна ('+e.message+') — работаем локально');
@@ -371,12 +413,22 @@ function syncDown(silent){
     return false;
   });
 }
+/* отправка заказа в базу (с уведомлениями) */
 function syncPush(orderObj){
   cloudPost({action:'saveOrder',order:orderObj}).then(res=>{
-    if(res&&res.ok){renderOrdersList();saveDraft();setCloudStatus('ok','база на связи · сохранено: '+(orderObj.name||'заказ'));flash('Сохранено в общую базу: '+(orderObj.name||'заказ'));}
-    else throw new Error(res&&res.error||'ошибка записи');
-  }).catch((e)=>{
-    setCloudStatus('fail','база недоступна ('+(e&&e.message||'ошибка')+') — заказ сохранён только локально');
+    if(res&&res.ok){
+      orderObj.synced=true;
+      const list=loadOrders(),i=list.findIndex(x=>x.id===orderObj.id);
+      if(i>=0){list[i]=orderObj;localStorage.setItem(LS_ORD,JSON.stringify(list));}
+      renderOrdersList();saveDraft();
+      setCloudStatus('ok','база на связи · сохранено: '+(orderObj.name||'заказ'));
+      flash('Сохранено в общую базу: '+(orderObj.name||'заказ'));
+    }else throw new Error(res&&res.error||'ошибка записи');
+  }).catch(()=>{
+    orderObj.synced=false;
+    const list=loadOrders(),i=list.findIndex(x=>x.id===orderObj.id);
+    if(i>=0){list[i]=orderObj;localStorage.setItem(LS_ORD,JSON.stringify(list));}
+    setCloudStatus('fail','база недоступна — заказ сохранён только локально');
     flash('База недоступна — заказ сохранён только на этом устройстве');
   });
 }
@@ -489,7 +541,7 @@ function calculate(){
   return rolls;
 }
 
-/* ============ SVG-карта кроя (размеры в см; всегда печатается в светлых тонах) ============ */
+/* ============ SVG-карта кроя (размеры в см; всегда светлые тона) ============ */
 function rollSVG(roll,ri){
   const W=roll.width,total=roll.total;
   const s=Math.min(760/total,340/W);
@@ -640,7 +692,8 @@ function renderItems(){
     const div=document.createElement('div');div.className='item-card';div.dataset.item=it.id;
     const fabOpts=['<option value="">— выберите ткань —</option>'].concat(state.fabrics.map(f=>'<option value="'+f.id+'"'+(it.fabricId===f.id?' selected':'')+'>'+esc(f.name||'Ткань')+' ('+fmtCm(f.width)+' см)</option>')).join('');
     const typeOpts=['<option value="">— выберите тип —</option>'].concat(Object.keys(TYPES).map(k=>'<option value="'+k+'"'+(it.type===k?' selected':'')+'>'+TYPES[k]+'</option>')).join('');
-    div.innerHTML='<div class="item-head"><b>Изделие №'+(idx+1)+'</b><button class="btn danger small" data-del-i="'+it.id+'">Удалить</button></div>'
+    div.innerHTML='<div class="item-head"><b>Изделие №'+(idx+1)+'</b>'
+      +'<span><button class="btn small" data-copy-i="'+it.id+'" style="margin-right:6px">Копировать</button><button class="btn danger small" data-del-i="'+it.id+'">Удалить</button></span></div>'
       +'<div class="row">'
       +'<div><label>Тип</label><select data-i="'+it.id+'" data-k="type">'+typeOpts+'</select></div>'
       +'</div>'
@@ -665,6 +718,14 @@ function renderItems(){
     const idx=state.items.findIndex(x=>x.id===b.dataset.delI);
     if(confirm('Удалить изделие №'+(idx+1)+'?')){state.items.splice(idx,1);renderItems();saveDraft();}
   }));
+  c.querySelectorAll('[data-copy-i]').forEach(b=>b.addEventListener('click',()=>{
+    const idx=state.items.findIndex(x=>x.id===b.dataset.copyI);
+    if(idx<0)return;
+    const clone=copy(state.items[idx]);
+    clone.id=uid();
+    state.items.splice(idx+1,0,clone);
+    renderItems();saveDraft();flash('Изделие №'+(idx+1)+' скопировано');
+  }));
 }
 
 function renderOrdersList(){
@@ -672,19 +733,36 @@ function renderOrdersList(){
   if(!list.length){c.innerHTML='<div class="muted">Сохранённых заказов нет. Заполните заказ и нажмите «Сохранить заказ».</div>';return;}
   c.innerHTML='';
   list.forEach(o=>{
+    const pend=!o.synced;
     const div=document.createElement('div');div.className='item-card';
-    div.innerHTML='<div class="item-head"><b>'+esc(o.name||'Без названия')+'</b><span class="muted">'+fmtDate(o.date)+' · изделий: '+(o.items?o.items.length:0)+'</span></div>'
-      +'<button class="btn small" data-open="'+o.id+'">Открыть</button> <button class="btn danger small" data-del-o="'+o.id+'">Удалить</button>';
+    div.innerHTML='<div class="item-head"><b>'+esc(o.name||'Без названия')+'</b>'
+      +(pend?'<span class="badge-pend">не в базе</span>':'')
+      +'<span class="muted">'+fmtDate(o.date)+' · изделий: '+(o.items?o.items.length:0)+'</span></div>'
+      +'<button class="btn small" data-open="'+o.id+'">Открыть</button> '
+      +(pend?'<button class="btn small primary" data-push="'+o.id+'">Отправить в базу</button> ':'')
+      +'<button class="btn danger small" data-del-o="'+o.id+'">Удалить</button>';
     c.appendChild(div);
   });
   c.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>openOrder(b.dataset.open)));
+  c.querySelectorAll('[data-push]').forEach(b=>b.addEventListener('click',()=>{
+    const o=loadOrders().find(x=>x.id===b.dataset.push);
+    if(o)syncPush(copy(o));
+  }));
   c.querySelectorAll('[data-del-o]').forEach(b=>b.addEventListener('click',()=>{
-    const o=loadOrders().find(x=>x.id===b.dataset.delO);
+    const id=b.dataset.delO,o=loadOrders().find(x=>x.id===id);
     if(confirm('Удалить заказ «'+(o?o.name:'')+'»? Восстановить будет нельзя.')){
-      localStorage.setItem(LS_ORD,JSON.stringify(loadOrders().filter(x=>x.id!==b.dataset.delO)));
-      if(state.orderId===b.dataset.delO)state.orderId=null;
+      /* убираем локально сразу */
+      localStorage.setItem(LS_ORD,JSON.stringify(loadOrders().filter(x=>x.id!==id)));
+      if(state.orderId===id)state.orderId=null;
       renderOrdersList();saveDraft();flash('Заказ удалён');
-      cloudPost({action:'deleteOrder',id:b.dataset.delO}).catch(()=>flash('Не удалось удалить из общей базы — удалите позже с другого устройства'));
+      /* ставим в очередь удалений и пробуем удалить на сервере;
+         если сейчас нет сети — повторится при следующей проверке базы */
+      const pd=loadPDel();
+      if(!pd.includes(id))pd.push(id);
+      savePDel(pd);
+      cloudPost({action:'deleteOrder',id:id}).then(()=>{
+        savePDel(loadPDel().filter(x=>x!==id));
+      }).catch(()=>{/* остаётся в очереди, повтор при следующей синхронизации */});
     }
   }));
 }
@@ -721,7 +799,7 @@ function openOrder(id){
   showWorkspace(true);
   renderFabrics();renderItems();renderOrdersList();saveDraft();
   document.getElementById('secOrders').hidden=true;
-  flash('Открыт заказ: '+(o.name||'без названия'));
+  flash('Открыт заказ: '+(o.name||'без названия')+(o.synced?'':' — не в базе'));
   calculate();
 }
 function newOrder(){
