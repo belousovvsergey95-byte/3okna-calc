@@ -281,7 +281,7 @@
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
-const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра'};
+const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес Отвес'};
 /* ткани принадлежат заказу, а не приложению: новый заказ начинается с пустого списка */
 let state={orderId:null,name:'',date:'',fabrics:[],items:[]};
 
@@ -464,6 +464,11 @@ function computeParts(it){
     parts.push({name:'Короб белый UNI',len:W,qty:1});
     parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
     fabW=W+0.085;fabL=H*2+0.2;zebra=true;
+  }else if(t==='otves'){
+    /* Отвес Отвес: полотно В + 0,5 см, по ширине — по замеру.
+       Из комплектующих — только два отвеса длиной с ширину ткани. */
+    fabW=W;fabL=H+0.005;
+    parts.push({name:'Отвес',len:fabW,qty:2});
   }
   return{parts,fabric:{w:fabW,l:fabL},zebra};
 }
@@ -479,7 +484,7 @@ function validate(){
     if(!(it.w>0))errs.push('Изделие №'+n+': укажите ширину Ш — положительное число в сантиметрах.');
     if(!(it.h>0))errs.push('Изделие №'+n+': укажите высоту В — положительное число в сантиметрах.');
     if(!it.fabricId||!fabById[it.fabricId])errs.push('Изделие №'+n+': не выбрана ткань.');
-    if(!it.chain)errs.push('Изделие №'+n+': не указано расположение цепи управления.');
+    if(it.type!=='otves'&&!it.chain)errs.push('Изделие №'+n+': не указано расположение цепи управления.');
     if(TYPES[it.type]&&it.w>0&&it.h>0){
       const c=computeParts(it);
       c.parts.forEach(p=>{if(!(p.len>0))errs.push('Изделие №'+n+': длина «'+p.name+'» получается '+fmtCm(p.len)+' см — проверьте размеры.');});
@@ -494,7 +499,7 @@ function clearInvalid(){document.querySelectorAll('.invalid').forEach(e=>e.class
 function markInvalid(){
   document.querySelectorAll('[data-item]').forEach(card=>{
     const it=state.items.find(x=>x.id===card.dataset.item);
-    let bad=it&&(!TYPES[it.type]||!(it.w>0)||!(it.h>0)||!it.fabricId||!it.chain);
+    let bad=it&&(!TYPES[it.type]||!(it.w>0)||!(it.h>0)||!it.fabricId||(it.type!=='otves'&&!it.chain));
     if(bad)card.classList.add('invalid');
   });
 }
@@ -615,10 +620,12 @@ function renderPrintArea(rolls){
   state.items.forEach((it,i)=>{
     const c=computeParts(it);
     const guid=c.parts.find(p=>p.qty===2);
+    const isOtves=it.type==='otves';
     p2+='<tr><td>'+(i+1)+'</td><td>'+fmtCm(it.w)+' × '+fmtCm(it.h)+'</td>'
       +'<td>'+fmtCm(c.fabric.w)+' × '+fmtCm(c.fabric.l)+'</td>'
-      +'<td>'+fmtCm(it.w)+'</td><td>'+fmtCm(it.w-0.015)+'</td>'
-      +'<td>'+fmtCm(guid.len)+' × 2</td></tr>';
+      +'<td>'+(isOtves?'—':fmtCm(it.w))+'</td>'
+      +'<td>'+(isOtves?fmtCm(c.fabric.w)+' × 2':fmtCm(it.w-0.015))+'</td>'
+      +'<td>'+(guid&&!isOtves?fmtCm(guid.len)+' × 2':'—')+'</td></tr>';
   });
   p2+='</tbody></table></div>';
   p2+='<h3>Итого к заказу</h3><h4>Ткань (по рулонам)</h4><div class="table-wrap"><table class="spec small"><thead><tr><th>Ткань</th><th>Необходимая длина, см</th></tr></thead><tbody>';
@@ -703,16 +710,22 @@ function renderItems(){
       +'</div>'
       +'<div class="row row-pair" style="margin-top:6px">'
       +'<div><label>Ткань</label><select data-i="'+it.id+'" data-k="fabricId">'+fabOpts+'</select></div>'
-      +'<div><label>Цепь управления</label><select data-i="'+it.id+'" data-k="chain">'
-        +'<option value="">— выберите —</option><option value="right"'+(it.chain==='right'?' selected':'')+'>Правое</option>'
-        +'<option value="left"'+(it.chain==='left'?' selected':'')+'>Левое</option></select></div>'
+      +(it.type==='otves'
+        ?'<div><label>&nbsp;</label><span class="muted" style="font-size:13px">Цепь управления не нужна</span></div>'
+        :'<div><label>Цепь управления</label><select data-i="'+it.id+'" data-k="chain">'
+          +'<option value="">— выберите —</option><option value="right"'+(it.chain==='right'?' selected':'')+'>Правое</option>'
+          +'<option value="left"'+(it.chain==='left'?' selected':'')+'>Левое</option></select></div>')
       +'</div>';
     c.appendChild(div);
   });
   c.querySelectorAll('[data-i]').forEach(el=>{
     const it=state.items.find(x=>x.id===el.dataset.i),k=el.dataset.k;
     const ev=el.tagName==='SELECT'?'change':'input';
-    el.addEventListener(ev,()=>{it[k]=(k==='w'||k==='h')?parseNum(el.value)/100:el.value;saveDraft();});
+    el.addEventListener(ev,()=>{
+      it[k]=(k==='w'||k==='h')?parseNum(el.value)/100:el.value;
+      saveDraft();
+      if(k==='type')renderItems(); /* перерисовать: у отвесов нет цепи */
+    });
   });
   c.querySelectorAll('[data-del-i]').forEach(b=>b.addEventListener('click',()=>{
     const idx=state.items.findIndex(x=>x.id===b.dataset.delI);
