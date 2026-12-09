@@ -148,7 +148,6 @@
   .roll-block{border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:16px}
   .roll-title{font-size:14.5px;font-weight:600;margin-bottom:6px;color:var(--ink-soft)}
   .big-total{font-size:19px;margin:4px 0 10px}
-  .rows-note{font-size:13px;color:var(--ink-soft);margin-top:8px}
   .print-err{color:var(--dan);background:var(--dan-soft);border:1px solid var(--dan-line);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:10px}
   .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
   table.spec{width:100%;min-width:640px;border-collapse:collapse;font-size:12.5px;margin:8px 0}
@@ -186,6 +185,17 @@
     .big-total{font-size:16px}
     .memo{font-size:11px}
     .doc-head{border-bottom-color:#999}
+    /* скрывать помеченное — только на печати */
+    .prn-hide{display:none!important}
+    /* карта кроя: не разрезать и уместить на страницу */
+    .roll-block{margin-top:0;padding:0;page-break-inside:avoid}
+    .roll-block svg{max-height:250mm!important;width:auto!important;max-width:100%!important;height:auto!important;display:block;margin:0 auto}
+    /* спецификация компактнее */
+    .sheet-land .doc-head{margin-bottom:6px}
+    .spec{font-size:9px}
+    .spec.small{font-size:9.5px}
+    .memo{font-size:10px}
+
   }
   /* ---------- мобильные ---------- */
   @media (max-width:720px){
@@ -269,7 +279,7 @@
 
   <div class="bottom-bar workspace" id="bottomBar" hidden>
     <button class="btn primary" id="btnCalc">Рассчитать</button>
-    <button class="btn primary" id="btnPrint">Печать</button>
+    <button class="btn primary" id="btnPDF">Скачать PDF</button>
   </div>
 </main>
 
@@ -546,44 +556,60 @@ function calculate(){
   return rolls;
 }
 
-/* ============ SVG-карта кроя (размеры в см; всегда светлые тона) ============ */
+/* ============ SVG-карта кроя: раскатка сверху вниз.
+   Ширина рулона — по горизонтали (подпись над картой),
+   длина — вниз, линейка слева; детали каждого ряда — от правого края,
+   остаток ряда — штрихованная полоса слева ============ */
 function rollSVG(roll,ri){
   const W=roll.width,total=roll.total;
   const s=Math.min(760/total,340/W);
-  const sw=total*s,sh=W*s;
+  const sw=W*s,sh=total*s;
   const cols=['#dce8f7','#e2f1dc','#faf0dc','#f2e3f5','#e0f2f1'];
   let el='<rect x="0" y="0" width="'+sw+'" height="'+sh+'" fill="#ffffff" stroke="#333" stroke-width="1.2"/>';
-  let x=0;
-  roll.rows.forEach(row=>{
-    let y=0;
-    row.pieces.forEach(p=>{
-      const pw=p.l*s,ph=p.w*s;
-      el+='<rect x="'+x+'" y="'+(y*s)+'" width="'+pw+'" height="'+ph+'" fill="'+cols[p.num%cols.length]+'" stroke="#2b2b2b" stroke-width="1"/>';
-      const cx=x+pw/2,cy=y*s+ph/2;
-      if(ph>=24&&pw>=44){
-        el+='<text x="'+cx+'" y="'+(cy-3)+'" font-size="11" text-anchor="middle" fill="#111">№'+p.num+'</text>';
-        el+='<text x="'+cx+'" y="'+(cy+9)+'" font-size="10" text-anchor="middle" fill="#333">'+fmtCm(p.w)+' × '+fmtCm(p.l)+'</text>';
-      }else if(ph>=12){
-        el+='<text x="'+cx+'" y="'+(cy+3)+'" font-size="9" text-anchor="middle" fill="#111">№'+p.num+'</text>';
-      }
-      y+=p.w;
-    });
+  let y=0;
+  roll.rows.forEach((row,rIdx)=>{
+    /* остаток по ширине — слева от деталей ряда */
     if(row.left>1e-9){
-      el+='<rect x="'+x+'" y="'+(y*s)+'" width="'+(row.len*s)+'" height="'+(row.left*s)+'" fill="url(#h'+ri+')" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
-      if(row.left*s>=16&&row.len*s>=90){
-        el+='<text x="'+(x+row.len*s/2)+'" y="'+((y+row.left/2)*s)+'" font-size="9" text-anchor="middle" fill="#777">остаток '+fmtCm(row.left)+' см</text>';
+      el+='<rect x="0" y="'+y+'" width="'+(row.left*s)+'" height="'+(row.len*s)+'" fill="url(#h'+ri+')" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
+      if(row.left*s>=16&&row.len*s>=40){
+        const rx=row.left*s/2,ry=y+row.len*s/2;
+        el+='<text x="'+rx+'" y="'+ry+'" font-size="9" text-anchor="middle" fill="#777" transform="rotate(-90 '+rx+' '+ry+')">остаток '+fmtCm(row.left)+' см</text>';
       }
     }
-    x+=row.len*s;
+    /* детали ряда — от правого края к левому */
+    let x=sw;
+    row.pieces.forEach(p=>{
+      const pw=p.w*s,ph=p.l*s;
+      x-=pw;
+      el+='<rect x="'+x+'" y="'+y+'" width="'+pw+'" height="'+ph+'" fill="'+cols[p.num%cols.length]+'" stroke="#2b2b2b" stroke-width="1"/>';
+      const cx=x+pw/2;
+      if(pw>=24){
+        el+='<text x="'+cx+'" y="'+(y+14)+'" font-size="11" text-anchor="middle" fill="#111">№'+p.num+'</text>';
+        if(ph>pw+20){
+          /* подпись размеров вертикально, как на узких деталях */
+          const cy=y+14+(ph-14)/2;
+          el+='<text x="'+cx+'" y="'+cy+'" font-size="10" text-anchor="middle" fill="#333" transform="rotate(-90 '+cx+' '+cy+')">'+fmtCm(p.w)+' × '+fmtCm(p.l)+'</text>';
+        }else{
+          el+='<text x="'+cx+'" y="'+(y+26)+'" font-size="10" text-anchor="middle" fill="#333">'+fmtCm(p.w)+' × '+fmtCm(p.l)+'</text>';
+        }
+      }else if(ph>=12){
+        el+='<text x="'+cx+'" y="'+(y+ph/2+3)+'" font-size="9" text-anchor="middle" fill="#111">№'+p.num+'</text>';
+      }
+    });
+    /* разделитель между рядами */
+    if(rIdx<roll.rows.length-1)el+='<line x1="0" y1="'+(y+row.len*s)+'" x2="'+sw+'" y2="'+(y+row.len*s)+'" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
+    y+=row.len*s;
   });
+  /* линейка длины — слева, вертикальная, в сантиметрах */
   let ticks='';
   for(let t=0;t<=total+1e-9;t+=0.5){
-    const tx=t*s;
-    ticks+='<line x1="'+tx+'" y1="'+sh+'" x2="'+tx+'" y2="'+(sh+4)+'" stroke="#666" stroke-width="0.6"/>';
-    if(Math.abs(t-Math.round(t))<1e-9)ticks+='<text x="'+tx+'" y="'+(sh+13)+'" font-size="8" text-anchor="middle" fill="#666">'+fmt(t*100)+'</text>';
+    const ty=t*s;
+    ticks+='<line x1="-4" y1="'+ty+'" x2="0" y2="'+ty+'" stroke="#666" stroke-width="0.6"/>';
+    if(Math.abs(t-Math.round(t))<1e-9)ticks+='<text x="-6" y="'+(ty+3)+'" font-size="8" text-anchor="end" fill="#666">'+fmt(t*100)+'</text>';
   }
-  const wlab='<text x="-6" y="'+(sh/2)+'" font-size="9" text-anchor="middle" fill="#555" transform="rotate(-90 -6 '+(sh/2)+')">ширина рулона '+fmtCm(W)+' см</text>';
-  return '<svg viewBox="-26 0 '+(sw+28)+' '+(sh+18)+'" style="width:100%;height:auto;display:block">'
+  /* подпись ширины рулона — над картой */
+  const wlab='<text x="'+(sw/2)+'" y="-6" font-size="10" text-anchor="middle" fill="#555">ширина рулона '+fmtCm(W)+' см</text>';
+  return '<svg viewBox="-34 -16 '+(sw+40)+' '+(sh+22)+'" style="width:100%;height:auto;display:block">'
     +'<defs><pattern id="h'+ri+'" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f5f5f5"/><line x1="0" y1="0" x2="0" y2="6" stroke="#d0d0d0" stroke-width="1"/></pattern></defs>'
     +el+ticks+wlab+'</svg>';
 }
@@ -600,17 +626,15 @@ function renderPrintArea(rolls){
   rolls.forEach((r,ri)=>{
     const cnt=r.rows.reduce((s,row)=>s+row.pieces.length,0);
     p1+='<div class="roll-block">';
-    p1+='<div class="roll-title">Рулон: '+esc(r.fabric.name||'Ткань')+' — ширина рулона '+fmtCm(r.width)+' см · деталей в раскладке: '+cnt+'</div>';
-    p1+='<div class="big-total">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(r.total)+' см</b></div>';
+        p1+='<div class="roll-title prn-hide">Рулон: '+esc(r.fabric.name||'Ткань')+' — ширина рулона '+fmtCm(r.width)+' см · деталей в раскладка: '+cnt+'</div>';
+    p1+='<new class="big-total prn-hide">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(r.total)+' см</b></new>';
     if(r.over.length){
       p1+='<div class="print-err">Не помещаются по ширине рулона (ширина заготовки больше ширины рулона '+fmtCm(r.width)+' см): '
         +r.over.map(o=>'№'+o.num+' — заготовка '+fmtCm(o.w)+' × '+fmtCm(o.l)+' см').join('; ')
         +'. Эти изделия в раскладку не включены и в итог не вошли — увеличьте ширину рулона в списке тканей.</div>';
     }
     p1+=rollSVG(r,ri);
-    p1+='<div class="rows-note">';
-    r.rows.forEach((row,i)=>{p1+='Ряд '+(i+1)+': длина '+fmtCm(row.len)+' см · остаток по ширине '+fmtCm(row.left)+' см. &nbsp;';});
-    p1+='</div></div>';
+    p1+='</div>';
   });
   p1+='</div>';
   let p2='<div class="sheet sheet-land"><div class="doc-head"><b>Спецификация</b>'+(title?' · '+esc(title):'')+' · '+dateStr+'</div>';
@@ -823,7 +847,65 @@ function newOrder(){
   showWorkspace(true);
   renderFabrics();renderItems();saveDraft();flash('Новый заказ создан');
 }
-
+/* ============ скачивание PDF ============ */
+function loadScript(src){
+  return new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error('не удалось загрузить модуль PDF'));
+    document.head.appendChild(s);
+  });
+}
+async function downloadPDF(){
+  if(!workspaceVisible()&&!state.items.length){flash('Сначала создайте заказ — нажмите «Новый заказ»');return;}
+  const errs=validate();
+  if(errs.length){alert('Исправьте ошибки перед экспортом:\n\n'+errs.join('\n'));calculate();return;}
+  calculate();
+  const pa=document.getElementById('printArea');
+  const sheets=Array.prototype.slice.call(pa.querySelectorAll('.sheet'));
+  if(!sheets.length){flash('Нет расчёта для экспорта — нажмите «Рассчитать»');return;}
+  flash('Готовлю PDF…');
+  try{
+    if(!window.html2canvas)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    if(!window.jspdf)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  }catch(e){
+        flash('Для экспорта в PDF нужен интернет. Проверьте соединение и попробуйте ещё раз');
+    return;
+  }
+  /* на время снятия снимка прячем строки, скрытые при печати, и убираем рамки листов */
+  const hidden=Array.prototype.slice.call(pa.querySelectorAll('.prn-hide'));
+  hidden.forEach(e=>{e.style.display='none';});
+  const saved=sheets.map(s=>({b:s.style.border,p:s.style.padding,m:s.style.margin,sh:s.style.boxShadow,r:s.style.borderRadius}));
+  sheets.forEach(s=>{s.style.border='none';s.style.padding='0';s.style.margin='0';s.style.boxShadow='none';s.style.borderRadius='0';});
+  /* на время экспорта включаем светлую тему, как на печати */
+  const prevTheme=currentTheme();
+  applyTheme('light');
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  try{
+    const jsPDF=window.jspdf.jsPDF;
+    const A4P=[210,297],A4L=[297,210],SCALE=2,MARGIN=8;
+    let doc=null;
+    for(let i=0;i<sheets.length;i++){
+      const canvas=await html2canvas(sheets[i],{scale:SCALE,backgroundColor:'#ffffff'});
+      const page=i===0?A4P:A4L;
+      if(!doc)doc=new jsPDF({orientation:i===0?'p':'l',unit:'mm',format:'a4',compress:true});
+      else doc.addPage('a4',i===0?'p':'l');
+      const px2mm=25.4/(96*SCALE);
+      const w0=canvas.width*px2mm,h0=canvas.height*px2mm;
+      const k=Math.min((page[0]-2*MARGIN)/w0,(page[1]-2*MARGIN)/h0);
+      const w=w0*k,h=h0*k;
+      doc.addImage(canvas.toDataURL('image/jpeg',0.92),'JPEG',(page[0]-w)/2,(page[1]-h)/2,w,h);
+    }
+    const base=((state.name||'').trim()||'расчёт').replace(/[\\/:*?"<>|]+/g,'_');
+    doc.save(base+'.pdf');
+    flash('PDF сохранён: '+base+'.pdf');
+  }catch(e){
+    flash('Не удалось создать PDF: '+e.message);
+  }finally{
+    applyTheme(prevTheme);
+    hidden.forEach(e=>{e.style.display='';});
+    sheets.forEach((s,i)=>{s.style.border=saved[i].b;s.style.padding=saved[i].p;s.style.margin=saved[i].m;s.style.boxShadow=saved[i].sh;s.style.borderRadius=saved[i].r;});
+  }
+}
 /* ============ инициализация ============ */
 function init(){
   /* тема: восстановить выбор или оставить светлую */
@@ -850,12 +932,8 @@ function init(){
     showWorkspace(true);
     calculate();
   });
-  document.getElementById('btnPrint').addEventListener('click',()=>{
-    showWorkspace(true);
-    const errs=validate();
-    if(errs.length){alert('Исправьте ошибки перед печатью:\n\n'+errs.join('\n'));calculate();return;}
-    calculate();window.print();
-  });
+ 
+  document.getElementById('btnPDF').addEventListener('click',downloadPDF);
   document.getElementById('btnSave').addEventListener('click',saveOrder);
   document.getElementById('btnNew').addEventListener('click',newOrder);
   document.getElementById('btnOrders').addEventListener('click',()=>{
