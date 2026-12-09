@@ -320,6 +320,7 @@ function fmt(n){if(!isFinite(n))return'—';let r=parseFloat(n.toPrecision(12));
 function fmtCm(m){return fmt(m*100);}
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function fmtDate(ds){if(!ds)return fmtDate(todayStr());const p=ds.split('-');return p.length===3?p[2]+'.'+p[1]+'.'+p[0]:ds;}
+function fmtDateTime(ts){if(!ts)return'';const d=new Date(ts),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
 
 function loadOrders(){try{return JSON.parse(localStorage.getItem(LS_ORD))||[];}catch(e){return[];}}
 function saveDraft(){try{localStorage.setItem(LS_DRAFT,JSON.stringify(state));}catch(e){}}
@@ -401,7 +402,7 @@ function cloudGet(){
     xhr.onload=()=>{
       let d=null;
       try{d=JSON.parse(xhr.responseText);}catch(e){reject(new Error('неожиданный ответ сервера'));return;}
-      if(d&&d.error==='unauthorized'){setToken('');showLogin(true);reject(new Error('требуется вход'));return;}
+      if(d&&d.error==='unauthorized'){setToken('');setUserName('');updateLoginBadge();showLogin(true);reject(new Error('требуется вход'));return;}
       resolve(d);
     };
     xhr.onerror=()=>reject(new Error('сеть недоступна'));
@@ -827,7 +828,11 @@ function renderOrdersList(){
     const div=document.createElement('div');div.className='item-card';
     div.innerHTML='<div class="item-head"><b>'+esc(o.name||'Без названия')+'</b>'
       +(pend?'<span class="badge-pend">не в базе</span>':'')
-      +'<span class="muted">'+fmtDate(o.date)+' · изделий: '+(o.items?o.items.length:0)+'</span></div>'
+            +'<span class="muted">'+fmtDate(o.date)+' · изделий: '+(o.items?o.items.length:0)+'</span></div>'
+      +'<div class="muted" style="font-size:12.5px">'
+      +(o.createdBy?'создал: '+esc(o.createdBy)+' · '+fmtDateTime(o.createdAt):'создал: —')
+      +(o.editedBy?' · менял: '+esc(o.editedBy)+' · '+fmtDateTime(o.editedAt):'')
+      +'</div>'
       +'<label class="ord-chk"><input type="checkbox" data-st="'+o.id+'" data-k="collected"'+(st.collected?' checked':'')+'> Собран</label>'
       +'<label class="ord-chk"><input type="checkbox" data-st="'+o.id+'" data-k="installed"'+(st.installed?' checked':'')+'> Установлен</label>'
       +'<div style="margin-top:8px">'
@@ -848,6 +853,9 @@ function renderOrdersList(){
     if(!o.status)o.status={};
     o.status[chk.dataset.k]=chk.checked;
     o.savedAt=Date.now();
+    o.editedBy=getUserName();o.editedAt=Date.now();
+    if(!o.createdBy)o.createdBy=getUserName();
+    if(!o.createdAt)o.createdAt=Date.now();
     localStorage.setItem(LS_ORD,JSON.stringify(list));
     pushOrderSilent(o);
   }));
@@ -870,7 +878,6 @@ function renderOrdersList(){
   }));
 }
 
-/* ============ заказы ============ */
 function saveOrder(){
   if(!workspaceVisible()&&!state.items.length){
     flash('Сначала создайте заказ — нажмите «Новый заказ»');
@@ -882,15 +889,19 @@ function saveOrder(){
   if(state.orderId&&list.some(o=>o.id===state.orderId)){
     const o=list.find(o=>o.id===state.orderId);
     o.name=name;o.date=state.date||todayStr();o.fabrics=copy(state.fabrics);o.items=copy(state.items);o.savedAt=Date.now();
+    o.editedBy=getUserName();o.editedAt=Date.now();
+    if(!o.createdBy)o.createdBy=getUserName();
+    if(!o.createdAt)o.createdAt=Date.now();
     orderObj=o;
   }else{
     state.orderId=uid();
-    orderObj={id:state.orderId,name,date:state.date||todayStr(),fabrics:copy(state.fabrics),items:copy(state.items),savedAt:Date.now()};
+    orderObj={id:state.orderId,name,date:state.date||todayStr(),fabrics:copy(state.fabrics),items:copy(state.items),savedAt:Date.now(),
+      user:getUserName(),createdBy:getUserName(),createdAt:Date.now(),editedBy:getUserName(),editedAt:Date.now()};
     list.unshift(orderObj);
   }
   localStorage.setItem(LS_ORD,JSON.stringify(list));
   renderOrdersList();saveDraft();
-  flash('Сохраняю в общую базу…');
+    flash('Сохраняю в общую базу…');
   syncPush(orderObj);
 }
 function openOrder(id){
