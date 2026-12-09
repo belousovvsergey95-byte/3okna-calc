@@ -250,6 +250,7 @@
   <button class="btn" id="btnNew">Новый заказ</button>
   <button class="btn" id="btnSave">Сохранить заказ</button>
   <button class="btn" id="btnOrders">Заказы</button>
+  <button class="btn" id="btnReport" hidden>Отчёт</button>
   <button class="btn" id="btnLogout">Выйти</button>
 </header>
 
@@ -265,6 +266,11 @@
   <section class="card" id="secOrders" hidden>
     <h2>Сохранённые заказы</h2>
     <div id="ordersList"></div>
+  </section>
+
+  <section class="card" id="secReport" hidden>
+    <h2>Отчёт по оплате</h2>
+    <div id="reportBody"></div>
   </section>
 
   <section class="card workspace" id="secFabrics" hidden>
@@ -309,6 +315,10 @@ const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
+const PRICE={uni:500,uni2:500,zebra:500,zebra2:500,otves:200};
+const SHORT={uni:'UNI',uni2:'UNI II',zebra:'Зебра',zebra2:'Зебра II',otves:'Отвес'};
+function isSergey(){return getUserName()==='Sergey';}
+
 /* ткани принадлежат заказу, а не приложению: новый заказ начинается с пустого списка */
 let state={orderId:null,name:'',date:'',fabrics:[],items:[]};
 
@@ -347,10 +357,15 @@ function setUserName(u){try{u?localStorage.setItem(LS_USER,u):localStorage.remov
 function updateLoginBadge(){
   const b=document.getElementById('btnLogout');
   if(b)b.textContent='Выйти'+(getUserName()?' · '+getUserName():'');
+  const rb=document.getElementById('btnReport');
+  if(rb)rb.hidden=!isSergey();
 }
 function doLogout(){
   setToken('');setUserName('');updateLoginBadge();
-  showWorkspace(false);showLogin(true);
+  showWorkspace(false);
+  const sr=document.getElementById('secReport');
+  if(sr)sr.hidden=true;
+  showLogin(true);
 }
 function showLogin(show){
   const o=document.getElementById('loginOverlay');
@@ -382,6 +397,18 @@ function showWorkspace(show){
 function workspaceVisible(){
   const el=document.getElementById('secOrder');
   return el&&!el.hidden;
+}
+/* ============ вкладки: на экране только один раздел ============ */
+const TABS={workspace:WORKSPACE.concat(['printArea']),orders:['secOrders'],report:['secReport']};
+function showTab(tab){
+  /* сначала прячем всё */
+  WORKSPACE.concat(['secOrders','secReport','printArea']).forEach(id=>{
+    const el=document.getElementById(id);if(el)el.hidden=true;
+  });
+  /* потом показываем нужную вкладку */
+  (TABS[tab]||[]).forEach(id=>{
+    const el=document.getElementById(id);if(el)el.hidden=false;
+  });
 }
 
 /* ============ общая база (Google Таблица + Apps Script) ============ */
@@ -835,6 +862,7 @@ function renderOrdersList(){
       +'</div>'
       +'<label class="ord-chk"><input type="checkbox" data-st="'+o.id+'" data-k="collected"'+(st.collected?' checked':'')+'> Собран</label>'
       +'<label class="ord-chk"><input type="checkbox" data-st="'+o.id+'" data-k="installed"'+(st.installed?' checked':'')+'> Установлен</label>'
+      +(isSergey()?'<label class="ord-chk"><input type="checkbox" data-st="'+o.id+'" data-k="paid"'+(st.paid?' checked':'')+'> Оплачен</label>':'')
       +'<div style="margin-top:8px">'
       +'<button class="btn small" data-open="'+o.id+'">Открыть</button> '
       +(pend?'<button class="btn small primary" data-push="'+o.id+'">Отправить в базу</button> ':'')
@@ -878,6 +906,29 @@ function renderOrdersList(){
   }));
 }
 
+/* ============ отчёт по оплате (только Sergey) ============ */
+function renderReport(){
+  const c=document.getElementById('reportBody');
+  if(!c)return;
+  /* в отчёт: только установленные и ещё не оплаченные */
+  const list=loadOrders().filter(o=>o.status&&o.status.installed&&!o.status.paid);
+  if(!list.length){c.innerHTML='<div class="muted">Нечего показывать: нет установленных неоплаченных заказов.</div>';return;}
+  let grand=0,html='';
+  list.forEach(o=>{
+    const cnt={};
+    (o.items||[]).forEach(it=>{if(TYPES[it.type])cnt[it.type]=(cnt[it.type]||0)+1;});
+    let sum=0;
+    Object.keys(cnt).forEach(t=>{sum+=(cnt[t]||0)*(PRICE[t]||0);});
+    grand+=sum;
+    const lines=Object.keys(cnt).map(t=>'<div class="muted">'+SHORT[t]+': '+cnt[t]+' шт</div>').join('');
+    html+='<div class="item-card"><div class="item-head"><b>'+esc(o.name||'Без названия')+'</b><span class="muted">'+fmtDate(o.date)+'</span></div>'
+      +lines
+      +'<div style="margin-top:6px"><b>Итого: '+sum+' р</b></div></div>';
+  });
+  html+='<div class="ok" style="margin-top:10px"><b>Всего к оплате: '+grand+' р</b> · заказов: '+list.length+'</div>';
+  c.innerHTML=html;
+}
+
 function saveOrder(){
   if(!workspaceVisible()&&!state.items.length){
     flash('Сначала создайте заказ — нажмите «Новый заказ»');
@@ -901,7 +952,7 @@ function saveOrder(){
   }
   localStorage.setItem(LS_ORD,JSON.stringify(list));
   renderOrdersList();saveDraft();
-    flash('Сохраняю в общую базу…');
+  flash('Сохраняю в общую базу…');
   syncPush(orderObj);
 }
 function openOrder(id){
@@ -910,9 +961,8 @@ function openOrder(id){
   state={orderId:o.id,name:o.name||'',date:o.date||todayStr(),items:o.items||[],fabrics:copy(o.fabrics||[])};
   document.getElementById('orderName').value=state.name;
   document.getElementById('orderDate').value=state.date;
-  showWorkspace(true);
-  renderFabrics();renderItems();renderOrdersList();saveDraft();
-  document.getElementById('secOrders').hidden=true;
+  showTab('workspace');
+  renderFabrics();renderItems();saveDraft();
   flash('Открыт заказ: '+(o.name||'без названия')+(o.synced?'':' — не в базе'));
   calculate();
 }
@@ -921,7 +971,7 @@ function newOrder(){
   state={orderId:null,name:'',date:todayStr(),fabrics:[],items:[]};
   document.getElementById('orderName').value='';
   document.getElementById('orderDate').value=state.date;
-  showWorkspace(true);
+  showTab('workspace');
   renderFabrics();renderItems();saveDraft();flash('Новый заказ создан');
 }
 
@@ -1008,16 +1058,23 @@ function init(){
     renderItems();saveDraft();
   });
   document.getElementById('btnCalc').addEventListener('click',()=>{
-    showWorkspace(true);
+    showTab('workspace');
     calculate();
   });
   document.getElementById('btnPDF').addEventListener('click',downloadPDF);
   document.getElementById('btnSave').addEventListener('click',saveOrder);
   document.getElementById('btnNew').addEventListener('click',newOrder);
   document.getElementById('btnOrders').addEventListener('click',()=>{
-    const s=document.getElementById('secOrders');s.hidden=!s.hidden;renderOrdersList();
-    if(!s.hidden)syncDown(true);
+    const showing=!document.getElementById('secOrders').hidden;
+    showTab(showing?'none':'orders');
+    if(!showing){renderOrdersList();syncDown(true);}
   });
+  document.getElementById('btnReport').addEventListener('click',()=>{
+    const showing=!document.getElementById('secReport').hidden;
+    showTab(showing?'none':'report');
+    if(!showing)renderReport();
+  });
+
   /* принудительная проверка базы по кнопке */
   document.getElementById('btnCloudRefresh').addEventListener('click',()=>{
     const btn=document.getElementById('btnCloudRefresh');
@@ -1032,6 +1089,7 @@ function init(){
   showWorkspace(false);
   document.getElementById('secOrders').hidden=true;
   renderPrintArea(null);
+  document.getElementById('printArea').hidden=true;
 
     /* --- вход по логину и паролю --- */
   const li=document.getElementById('loginUser'),lp=document.getElementById('loginPass');
