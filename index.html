@@ -42,7 +42,6 @@
   header{
     background:var(--card);border-bottom:1px solid var(--line);
     padding:10px 18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;
-    position:sticky;top:0;z-index:20;
   }
   header h1{
     font-size:16px;font-weight:700;margin:0 14px 0 0;letter-spacing:.01em;
@@ -251,6 +250,7 @@
   <button class="btn" id="btnSave">Сохранить заказ</button>
   <button class="btn" id="btnOrders">Заказы</button>
   <button class="btn" id="btnReport" hidden>Отчёт</button>
+  <button class="btn" id="btnYearReport" hidden>Годовой отчёт</button>
   <button class="btn" id="btnLogout">Выйти</button>
 </header>
 
@@ -265,12 +265,34 @@
 
   <section class="card" id="secOrders" hidden>
     <h2>Сохранённые заказы</h2>
+    <div class="row" style="margin-bottom:10px">
+      <div>
+        <label>Период</label>
+        <select id="ordersPeriod">
+          <option value="cur">Текущий месяц</option>
+          <option value="prev">Прошлый месяц</option>
+          <option value="q">Последние 3 месяца</option>
+          <option value="all">Все заказы</option>
+        </select>
+      </div>
+    </div>
     <div id="ordersList"></div>
   </section>
 
   <section class="card" id="secReport" hidden>
     <h2>Отчёт по оплате</h2>
     <div id="reportBody"></div>
+  </section>
+
+  <section class="card" id="secYear" hidden>
+    <h2>Годовой отчёт</h2>
+    <div class="row" style="margin-bottom:10px">
+      <div>
+        <label>Год</label>
+        <select id="yearSelect"></select>
+      </div>
+    </div>
+    <div id="yearBody"></div>
   </section>
 
   <section class="card workspace" id="secFabrics" hidden>
@@ -332,6 +354,30 @@ function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 function fmtDate(ds){if(!ds)return fmtDate(todayStr());const p=ds.split('-');return p.length===3?p[2]+'.'+p[1]+'.'+p[0]:ds;}
 function fmtDateTime(ts){if(!ts)return'';const d=new Date(ts),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
 
+/* ============ фильтр заказов по периоду ============ */
+const LS_PERIOD='shF_period';
+function getPeriod(){try{return localStorage.getItem(LS_PERIOD)||'cur';}catch(e){return 'cur';}}
+function setPeriod(v){try{localStorage.setItem(LS_PERIOD,v);}catch(e){}}
+function ordersInPeriod(list,mode){
+  const p2=n=>String(n).padStart(2,'0');
+  const now=new Date();
+  const keyOf=o=>String(o.date||todayStr()).slice(0,7); /* первые 7 символов: «2026-12» */
+  if(mode==='all')return list;
+  if(mode==='cur'){
+    const c=now.getFullYear()+'-'+p2(now.getMonth()+1);
+    return list.filter(o=>keyOf(o)===c);
+  }
+  if(mode==='prev'){
+    const d=new Date(now.getFullYear(),now.getMonth()-1,1);
+    const c=d.getFullYear()+'-'+p2(d.getMonth()+1);
+    return list.filter(o=>keyOf(o)===c);
+  }
+  /* «q»: последние 3 месяца, включая текущий */
+  const d=new Date(now.getFullYear(),now.getMonth()-2,1);
+  const from=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-01';
+  return list.filter(o=>String(o.date||todayStr())>=from);
+}
+
 function loadOrders(){try{return JSON.parse(localStorage.getItem(LS_ORD))||[];}catch(e){return[];}}
 function saveDraft(){try{localStorage.setItem(LS_DRAFT,JSON.stringify(state));}catch(e){}}
 function loadDraft(){try{const d=JSON.parse(localStorage.getItem(LS_DRAFT));if(d&&d.items)return d;}catch(e){}return null;}
@@ -359,12 +405,16 @@ function updateLoginBadge(){
   if(b)b.textContent='Выйти'+(getUserName()?' · '+getUserName():'');
   const rb=document.getElementById('btnReport');
   if(rb)rb.hidden=!isSergey();
+  const yb=document.getElementById('btnYearReport');
+  if(yb)yb.hidden=!isSergey();
 }
 function doLogout(){
   setToken('');setUserName('');updateLoginBadge();
   showWorkspace(false);
   const sr=document.getElementById('secReport');
   if(sr)sr.hidden=true;
+  const sy=document.getElementById('secYear');
+  if(sy)sy.hidden=true;
   showLogin(true);
 }
 function showLogin(show){
@@ -399,10 +449,10 @@ function workspaceVisible(){
   return el&&!el.hidden;
 }
 /* ============ вкладки: на экране только один раздел ============ */
-const TABS={workspace:WORKSPACE.concat(['printArea']),orders:['secOrders'],report:['secReport']};
+const TABS={workspace:WORKSPACE.concat(['printArea']),orders:['secOrders'],report:['secReport'],year:['secYear']};
 function showTab(tab){
   /* сначала прячем всё */
-  WORKSPACE.concat(['secOrders','secReport','printArea']).forEach(id=>{
+  WORKSPACE.concat(['secOrders','secReport','secYear','printArea']).forEach(id=>{
     const el=document.getElementById(id);if(el)el.hidden=true;
   });
   /* потом показываем нужную вкладку */
@@ -847,8 +897,12 @@ function renderItems(){
 }
 
 function renderOrdersList(){
-  const c=document.getElementById('ordersList'),list=loadOrders();
-  if(!list.length){c.innerHTML='<div class="muted">Сохранённых заказов нет. Заполните заказ и нажмите «Сохранить заказ».</div>';return;}
+  const c=document.getElementById('ordersList');
+  const mode=getPeriod();
+  const sel=document.getElementById('ordersPeriod');
+  if(sel&&sel.value!==mode)sel.value=mode;
+  const list=ordersInPeriod(loadOrders(),mode);
+  if(!list.length){c.innerHTML='<div class="muted">В выбранном периоде заказов нет. Расширьте период списком «Период» выше или создайте новый заказ.</div>';return;}
   c.innerHTML='';
   list.forEach(o=>{
     const pend=!o.synced,st=o.status||{};
@@ -927,6 +981,57 @@ function renderReport(){
   });
   html+='<div class="ok" style="margin-top:10px"><b>Всего к оплате: '+grand+' р</b> · заказов: '+list.length+'</div>';
   c.innerHTML=html;
+}
+
+/* ============ годовой отчёт (только Sergey) ============ */
+const MONTHS=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+function renderYearReport(){
+  const body=document.getElementById('yearBody');
+  const sel=document.getElementById('yearSelect');
+  if(!body||!sel)return;
+  /* берём все установленные заказы — оплаченные и ещё нет */
+  const all=loadOrders().filter(o=>o.status&&o.status.installed);
+  /* список годов, которые встречаются в заказах */
+  const years=[];
+  all.forEach(o=>{const y=String(o.date||todayStr()).slice(0,4);if(/^\d{4}$/.test(y)&&years.indexOf(y)<0)years.push(y);});
+  years.sort().reverse();
+  if(!years.length){
+    sel.innerHTML='<option value="'+(new Date().getFullYear())+'">'+(new Date().getFullYear())+'</option>';
+    body.innerHTML='<div class="muted">Установленных заказов пока нет — отчёт появится, как только появятся заказы со статусом «Установлен».</div>';
+    return;
+  }
+  if(years.indexOf(sel.value)<0)sel.value=years[0];
+  sel.innerHTML=years.map(y=>'<option value="'+y+'"'+(y===sel.value?' selected':'')+'>'+y+'</option>').join('');
+  /* раскладываем по месяцам */
+  const byM={};
+  all.forEach(o=>{
+    const ds=String(o.date||todayStr());
+    if(ds.slice(0,4)!==sel.value)return;
+    const m=parseInt(ds.slice(5,7),10)-1;
+    if(m<0||m>11)return;
+    if(!byM[m])byM[m]={sum:0,cnt:{},total:0};
+    (o.items||[]).forEach(it=>{
+      if(TYPES[it.type]){
+        byM[m].cnt[it.type]=(byM[m].cnt[it.type]||0)+1;
+        byM[m].total+=1;
+        byM[m].sum+=PRICE[it.type];
+      }
+    });
+  });
+  const months=Object.keys(byM).map(Number).sort((a,b)=>b-a);
+  if(!months.length){body.innerHTML='<div class="muted">За '+sel.value+' год установленных заказов нет.</div>';return;}
+  let yearTotal=0;
+  months.forEach(m=>{yearTotal+=byM[m].sum;});
+  let html='<div class="ok" style="margin-bottom:12px"><b>Итого за '+sel.value+' год: '+yearTotal+' р</b> · месяцев с заказами: '+months.length+'</div>';
+  months.forEach(m=>{
+    const d=byM[m];
+    const lines=Object.keys(d.cnt).map(t=>'<div class="muted">'+SHORT[t]+': '+d.cnt[t]+' шт</div>').join('');
+    html+='<div class="item-card"><div class="item-head"><b>'+MONTHS[m]+' '+sel.value+'</b>'
+      +'<span class="muted">выручка: '+d.sum+' р · штор: '+d.total+'</span></div>'
+      +lines
+      +'</div>';
+  });
+  body.innerHTML=html;
 }
 
 function saveOrder(){
@@ -1069,11 +1174,20 @@ function init(){
     showTab(showing?'none':'orders');
     if(!showing){renderOrdersList();syncDown(true);}
   });
+  document.getElementById('ordersPeriod').addEventListener('change',e=>{
+    setPeriod(e.target.value);renderOrdersList();
+  });
   document.getElementById('btnReport').addEventListener('click',()=>{
     const showing=!document.getElementById('secReport').hidden;
     showTab(showing?'none':'report');
     if(!showing)renderReport();
   });
+  document.getElementById('btnYearReport').addEventListener('click',()=>{
+    const showing=!document.getElementById('secYear').hidden;
+    showTab(showing?'none':'year');
+    if(!showing)renderYearReport();
+  });
+  document.getElementById('yearSelect').addEventListener('change',renderYearReport);
 
   /* принудительная проверка базы по кнопке */
   document.getElementById('btnCloudRefresh').addEventListener('click',()=>{
