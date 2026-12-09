@@ -136,6 +136,9 @@
     background:var(--flash-bg);color:var(--flash-ink);padding:11px 20px;border-radius:999px;
     font-size:14.5px;z-index:50;max-width:92vw;box-shadow:0 6px 20px var(--shadow-flash);
   }
+  /* галочки статуса заказа в списке заказов */
+  .ord-chk{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;margin:4px 14px 0 2px;cursor:pointer;user-select:none}
+  .ord-chk input{width:16px;height:16px;accent-color:var(--acc);flex:0 0 auto}
   .bottom-bar{
     display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;
     padding:4px 2px;
@@ -247,6 +250,7 @@
   <button class="btn" id="btnNew">Новый заказ</button>
   <button class="btn" id="btnSave">Сохранить заказ</button>
   <button class="btn" id="btnOrders">Заказы</button>
+  <button class="btn" id="btnLogout">Выйти</button>
 </header>
 
 <main class="no-print">
@@ -287,6 +291,8 @@
 <div id="loginOverlay" hidden>
   <div class="login-card card">
     <h2>Вход</h2>
+    <label>Логин</label>
+    <input type="text" id="loginUser" autocomplete="username" autocapitalize="none">
     <label>Пароль</label>
     <input type="password" id="loginPass" autocomplete="current-password">
     <div id="loginMsg" class="err" hidden style="margin-top:10px"></div>
@@ -302,7 +308,7 @@
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
-const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес Отвес'};
+const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
 /* ткани принадлежат заказу, а не приложению: новый заказ начинается с пустого списка */
 let state={orderId:null,name:'',date:'',fabrics:[],items:[]};
 
@@ -332,13 +338,28 @@ function applyTheme(t){
 function currentTheme(){return document.documentElement.getAttribute('data-theme')||'light';}
 
 /* ============ авторизация ============ */
-const LS_TOKEN='shF_token';
+const LS_TOKEN='shF_token',LS_USER='shF_user';
 function getToken(){try{return localStorage.getItem(LS_TOKEN)||'';}catch(e){return '';}}
 function setToken(t){try{t?localStorage.setItem(LS_TOKEN,t):localStorage.removeItem(LS_TOKEN);}catch(e){}}
+function getUserName(){try{return localStorage.getItem(LS_USER)||'';}catch(e){return '';}}
+function setUserName(u){try{u?localStorage.setItem(LS_USER,u):localStorage.removeItem(LS_USER);}catch(e){}}
+function updateLoginBadge(){
+  const b=document.getElementById('btnLogout');
+  if(b)b.textContent='Выйти'+(getUserName()?' · '+getUserName():'');
+}
+function doLogout(){
+  setToken('');setUserName('');updateLoginBadge();
+  showWorkspace(false);showLogin(true);
+}
 function showLogin(show){
   const o=document.getElementById('loginOverlay');
   if(o)o.hidden=!show;
-  if(show){const p=document.getElementById('loginPass');if(p)setTimeout(()=>p.focus(),50);}
+  if(show){
+    const li=document.getElementById('loginUser'),lp=document.getElementById('loginPass');
+    if(li)li.value='';if(lp)lp.value='';
+    const m=document.getElementById('loginMsg');if(m)m.hidden=true;
+    if(li)setTimeout(()=>li.focus(),50);
+  }
 }
 
 /* ============ индикатор состояния базы ============ */
@@ -394,7 +415,7 @@ function cloudPost(req){
     xhr.onload=()=>{
       let d=null;
       try{d=JSON.parse(xhr.responseText);}catch(e){reject(new Error('неожиданный ответ сервера'));return;}
-      if(d&&d.error==='unauthorized'){setToken('');showLogin(true);reject(new Error('требуется вход'));return;}
+                  if(d&&d.error==='unauthorized'){setToken('');setUserName('');updateLoginBadge();showLogin(true);reject(new Error('требуется вход'));return;}
       resolve(d);
     };
     xhr.onerror=()=>reject(new Error('сеть недоступна'));
@@ -507,7 +528,7 @@ function computeParts(it){
     parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
     fabW=W+0.085;fabL=H*2+0.2;zebra=true;
   }else if(t==='otves'){
-    /* Отвес Отвес: полотно В + 0,5 см, по ширине — по замеру.
+    /* Отвес: полотно В + 0,5 см, по ширине — по замеру.
        Из комплектующих — только два отвеса длиной с ширину ткани. */
     fabW=W;fabL=H+0.005;
     parts.push({name:'Отвес',len:fabW,qty:2});
@@ -802,20 +823,33 @@ function renderOrdersList(){
   if(!list.length){c.innerHTML='<div class="muted">Сохранённых заказов нет. Заполните заказ и нажмите «Сохранить заказ».</div>';return;}
   c.innerHTML='';
   list.forEach(o=>{
-    const pend=!o.synced;
+    const pend=!o.synced,st=o.status||{};
     const div=document.createElement('div');div.className='item-card';
     div.innerHTML='<div class="item-head"><b>'+esc(o.name||'Без названия')+'</b>'
       +(pend?'<span class="badge-pend">не в базе</span>':'')
       +'<span class="muted">'+fmtDate(o.date)+' · изделий: '+(o.items?o.items.length:0)+'</span></div>'
+      +'<label class="ord-chk"><input type="checkbox" data-st="'+o.id+'" data-k="collected"'+(st.collected?' checked':'')+'> Собран</label>'
+      +'<label class="ord-chk"><input type="checkbox" data-st="'+o.id+'" data-k="installed"'+(st.installed?' checked':'')+'> Установлен</label>'
+      +'<div style="margin-top:8px">'
       +'<button class="btn small" data-open="'+o.id+'">Открыть</button> '
       +(pend?'<button class="btn small primary" data-push="'+o.id+'">Отправить в базу</button> ':'')
-      +'<button class="btn danger small" data-del-o="'+o.id+'">Удалить</button>';
+      +'<button class="btn danger small" data-del-o="'+o.id+'">Удалить</button>'
+      +'</div>';
     c.appendChild(div);
   });
   c.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>openOrder(b.dataset.open)));
   c.querySelectorAll('[data-push]').forEach(b=>b.addEventListener('click',()=>{
     const o=loadOrders().find(x=>x.id===b.dataset.push);
     if(o)syncPush(copy(o));
+  }));
+  c.querySelectorAll('input[data-st]').forEach(chk=>chk.addEventListener('change',()=>{
+    const list=loadOrders(),o=list.find(x=>x.id===chk.dataset.st);
+    if(!o)return;
+    if(!o.status)o.status={};
+    o.status[chk.dataset.k]=chk.checked;
+    o.savedAt=Date.now();
+    localStorage.setItem(LS_ORD,JSON.stringify(list));
+    pushOrderSilent(o);
   }));
   c.querySelectorAll('[data-del-o]').forEach(b=>b.addEventListener('click',()=>{
     const id=b.dataset.delO,o=loadOrders().find(x=>x.id===id);
@@ -988,28 +1022,33 @@ function init(){
   document.getElementById('secOrders').hidden=true;
   renderPrintArea(null);
 
-  /* --- вход по паролю --- */
-  const lp=document.getElementById('loginPass');
+    /* --- вход по логину и паролю --- */
+  const li=document.getElementById('loginUser'),lp=document.getElementById('loginPass');
   function tryLogin(){
     const msg=document.getElementById('loginMsg');
     msg.hidden=true;
-    cloudPost({action:'login',password:lp.value}).then(res=>{
+    if(!li.value.trim()){msg.textContent='Введите логин';msg.hidden=false;return;}
+    cloudPost({action:'login',login:li.value.trim(),password:lp.value}).then(res=>{
       if(res&&res.ok&&res.token){
-        setToken(res.token);lp.value='';showLogin(false);
-        flash('Вход выполнен');syncDown(true);
+        setToken(res.token);setUserName(res.user||li.value.trim());
+        updateLoginBadge();li.value='';lp.value='';showLogin(false);
+        flash('Вход выполнен: '+(res.user||li.value));
+        syncDown(true);
       }else{
-        msg.textContent='Неверный пароль';msg.hidden=false;
+        msg.textContent='Неверный логин или пароль';msg.hidden=false;
       }
     }).catch(e=>{
-      if(e.message==='требуется вход'){msg.textContent='Неверный пароль';}
-      else{msg.textContent='Не удалось связаться с базой';}
+      msg.textContent=(e.message==='требуется вход')?'Неверный логин или пароль':'Не удалось связаться с базой';
       msg.hidden=false;
     });
   }
   document.getElementById('btnLogin').addEventListener('click',tryLogin);
   lp.addEventListener('keydown',e=>{if(e.key==='Enter')tryLogin();});
+  document.getElementById('btnLogout').addEventListener('click',doLogout);
+  updateLoginBadge();
   if(getToken())syncDown(true);else showLogin(true);
 }
+
 init();
 </script>
 </body>
