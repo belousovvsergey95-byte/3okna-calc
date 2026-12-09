@@ -141,6 +141,13 @@
     padding:4px 2px;
   }
   .bottom-bar .btn{min-width:170px}
+  /* ---------- экран входа ---------- */
+  #loginOverlay{
+    position:fixed;inset:0;background:var(--bg);z-index:100;
+    display:flex;align-items:center;justify-content:center;padding:20px;
+  }
+  #loginOverlay[hidden]{display:none}
+  .login-card{width:100%;max-width:360px}
   /* ---------- печатные листы ---------- */
   #printArea{max-width:960px;margin:0 auto;padding:0 16px 40px}
   .sheet{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:16px 0;box-shadow:0 1px 2px var(--shadow)}
@@ -179,23 +186,17 @@
     .sheet:last-child{page-break-after:auto}
     .table-wrap{overflow:visible}
     table.spec{min-width:0}
-    .spec{font-size:9.5px}
-    .spec.small{font-size:10px}
+    .spec{font-size:9px}
+    .spec.small{font-size:9.5px}
     .spec th,.spec td{padding:3px 4px;white-space:normal}
-    .big-total{font-size:16px}
-    .memo{font-size:11px}
+    .memo{font-size:10px}
     .doc-head{border-bottom-color:#999}
-    /* скрывать помеченное — только на печати */
+    /* скрыть подзаголовок рулона и итог длины — только на печати */
     .prn-hide{display:none!important}
     /* карта кроя: не разрезать и уместить на страницу */
     .roll-block{margin-top:0;padding:0;page-break-inside:avoid}
     .roll-block svg{max-height:250mm!important;width:auto!important;max-width:100%!important;height:auto!important;display:block;margin:0 auto}
-    /* спецификация компактнее */
     .sheet-land .doc-head{margin-bottom:6px}
-    .spec{font-size:9px}
-    .spec.small{font-size:9.5px}
-    .memo{font-size:10px}
-
   }
   /* ---------- мобильные ---------- */
   @media (max-width:720px){
@@ -283,6 +284,16 @@
   </div>
 </main>
 
+<div id="loginOverlay" hidden>
+  <div class="login-card card">
+    <h2>Вход</h2>
+    <label>Пароль</label>
+    <input type="password" id="loginPass" autocomplete="current-password">
+    <div id="loginMsg" class="err" hidden style="margin-top:10px"></div>
+    <button class="btn primary" id="btnLogin" style="width:100%;margin-top:14px">Войти</button>
+  </div>
+</div>
+
 <div id="printArea"></div>
 
 <script>
@@ -320,6 +331,16 @@ function applyTheme(t){
 }
 function currentTheme(){return document.documentElement.getAttribute('data-theme')||'light';}
 
+/* ============ авторизация ============ */
+const LS_TOKEN='shF_token';
+function getToken(){try{return localStorage.getItem(LS_TOKEN)||'';}catch(e){return '';}}
+function setToken(t){try{t?localStorage.setItem(LS_TOKEN,t):localStorage.removeItem(LS_TOKEN);}catch(e){}}
+function showLogin(show){
+  const o=document.getElementById('loginOverlay');
+  if(o)o.hidden=!show;
+  if(show){const p=document.getElementById('loginPass');if(p)setTimeout(()=>p.focus(),50);}
+}
+
 /* ============ индикатор состояния базы ============ */
 function setCloudStatus(mode,text){
   const b=document.getElementById('cloudBadge'),t=document.getElementById('cloudText');
@@ -349,13 +370,19 @@ function workspaceVisible(){
    3. Если локальная версия заказа новее серверной (редактирование офлайн) — берётся локальная.
    4. Удаление: заказ убирается локально сразу и ставится в «очередь удалений»;
       на сервере он удаляется при первой возможности (сейчас или при следующей проверке базы).
-      Пока заказ числится в очереди, он не возвращается из базы в локальный список. */
+      Пока заказ числится в очереди, он не возвращается из базы в локальный список.
+   5. Все запросы идут с токеном; при отказе сервера появляется экран входа. */
 function cloudUrl(){return CLOUD_URL_DEFAULT||'';}
 function cloudGet(){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();
-    xhr.open('GET',cloudUrl()+'?action=getAll');
-    xhr.onload=()=>{try{resolve(JSON.parse(xhr.responseText));}catch(e){reject(new Error('неожиданный ответ сервера'));}};
+    xhr.open('GET',cloudUrl()+'?action=getAll&token='+encodeURIComponent(getToken()));
+    xhr.onload=()=>{
+      let d=null;
+      try{d=JSON.parse(xhr.responseText);}catch(e){reject(new Error('неожиданный ответ сервера'));return;}
+      if(d&&d.error==='unauthorized'){setToken('');showLogin(true);reject(new Error('требуется вход'));return;}
+      resolve(d);
+    };
     xhr.onerror=()=>reject(new Error('сеть недоступна'));
     xhr.send();
   });
@@ -364,9 +391,14 @@ function cloudPost(req){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();
     xhr.open('POST',cloudUrl());
-    xhr.onload=()=>{try{resolve(JSON.parse(xhr.responseText));}catch(e){reject(new Error('неожиданный ответ сервера'));}};
+    xhr.onload=()=>{
+      let d=null;
+      try{d=JSON.parse(xhr.responseText);}catch(e){reject(new Error('неожиданный ответ сервера'));return;}
+      if(d&&d.error==='unauthorized'){setToken('');showLogin(true);reject(new Error('требуется вход'));return;}
+      resolve(d);
+    };
     xhr.onerror=()=>reject(new Error('сеть недоступна'));
-    xhr.send(JSON.stringify(req));
+    xhr.send(JSON.stringify(Object.assign({token:getToken()},req)));
   });
 }
 /* тихая отправка (без уведомлений) — для подтягивания локальной версии на сервер */
@@ -418,7 +450,7 @@ function syncDown(silent){
     if(!silent)flash('Синхронизировано с общей базой: в базе '+inBase+(pend?', не в базе: '+pend:''));
     return true;
   }).catch(e=>{
-    setCloudStatus('fail','база недоступна ('+e.message+') — работаем локально');
+    if(e.message!=='требуется вход')setCloudStatus('fail','база недоступна ('+e.message+') — работаем локально');
     if(!silent)flash('Не удалось связаться с базой: '+e.message);
     return false;
   });
@@ -550,7 +582,7 @@ function calculate(){
     rolls.push({fabric:g.fabric,width:W,rows,total,over});
   });
   renderPrintArea(rolls);
-  msgBox.innerHTML='<div class="ok">Расчёт выполнен. Ниже — карта кроя (лист 1) и спецификация (лист 2). Кнопка «Печать» выводит оба листа на А4.</div>';
+  msgBox.innerHTML='<div class="ok">Расчёт выполнен. Ниже — карта кроя (лист 1) и спецификация (лист 2). Кнопка «Скачать PDF» сохраняет оба листа.</div>';
   document.getElementById('printArea').scrollIntoView({behavior:'smooth'});
   saveDraft();
   return rolls;
@@ -626,8 +658,8 @@ function renderPrintArea(rolls){
   rolls.forEach((r,ri)=>{
     const cnt=r.rows.reduce((s,row)=>s+row.pieces.length,0);
     p1+='<div class="roll-block">';
-        p1+='<div class="roll-title prn-hide">Рулон: '+esc(r.fabric.name||'Ткань')+' — ширина рулона '+fmtCm(r.width)+' см · деталей в раскладка: '+cnt+'</div>';
-    p1+='<new class="big-total prn-hide">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(r.total)+' см</b></new>';
+    p1+='<div class="roll-title prn-hide">Рулон: '+esc(r.fabric.name||'Ткань')+' — ширина рулона '+fmtCm(r.width)+' см · деталей в раскладке: '+cnt+'</div>';
+    p1+='<div class="big-total prn-hide">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(r.total)+' см</b></div>';
     if(r.over.length){
       p1+='<div class="print-err">Не помещаются по ширине рулона (ширина заготовки больше ширины рулона '+fmtCm(r.width)+' см): '
         +r.over.map(o=>'№'+o.num+' — заготовка '+fmtCm(o.w)+' × '+fmtCm(o.l)+' см').join('; ')
@@ -847,6 +879,7 @@ function newOrder(){
   showWorkspace(true);
   renderFabrics();renderItems();saveDraft();flash('Новый заказ создан');
 }
+
 /* ============ скачивание PDF ============ */
 function loadScript(src){
   return new Promise((resolve,reject)=>{
@@ -868,7 +901,7 @@ async function downloadPDF(){
     if(!window.html2canvas)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
     if(!window.jspdf)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   }catch(e){
-        flash('Для экспорта в PDF нужен интернет. Проверьте соединение и попробуйте ещё раз');
+    flash('Для экспорта в PDF нужен интернет. Проверьте соединение и попробуйте ещё раз');
     return;
   }
   /* на время снятия снимка прячем строки, скрытые при печати, и убираем рамки листов */
@@ -906,6 +939,7 @@ async function downloadPDF(){
     sheets.forEach((s,i)=>{s.style.border=saved[i].b;s.style.padding=saved[i].p;s.style.margin=saved[i].m;s.style.boxShadow=saved[i].sh;s.style.borderRadius=saved[i].r;});
   }
 }
+
 /* ============ инициализация ============ */
 function init(){
   /* тема: восстановить выбор или оставить светлую */
@@ -932,7 +966,6 @@ function init(){
     showWorkspace(true);
     calculate();
   });
- 
   document.getElementById('btnPDF').addEventListener('click',downloadPDF);
   document.getElementById('btnSave').addEventListener('click',saveOrder);
   document.getElementById('btnNew').addEventListener('click',newOrder);
@@ -954,8 +987,28 @@ function init(){
   showWorkspace(false);
   document.getElementById('secOrders').hidden=true;
   renderPrintArea(null);
-  /* автоматическая проверка базы при каждом открытии файла */
-  syncDown(true);
+
+  /* --- вход по паролю --- */
+  const lp=document.getElementById('loginPass');
+  function tryLogin(){
+    const msg=document.getElementById('loginMsg');
+    msg.hidden=true;
+    cloudPost({action:'login',password:lp.value}).then(res=>{
+      if(res&&res.ok&&res.token){
+        setToken(res.token);lp.value='';showLogin(false);
+        flash('Вход выполнен');syncDown(true);
+      }else{
+        msg.textContent='Неверный пароль';msg.hidden=false;
+      }
+    }).catch(e=>{
+      if(e.message==='требуется вход'){msg.textContent='Неверный пароль';}
+      else{msg.textContent='Не удалось связаться с базой';}
+      msg.hidden=false;
+    });
+  }
+  document.getElementById('btnLogin').addEventListener('click',tryLogin);
+  lp.addEventListener('keydown',e=>{if(e.key==='Enter')tryLogin();});
+  if(getToken())syncDown(true);else showLogin(true);
 }
 init();
 </script>
