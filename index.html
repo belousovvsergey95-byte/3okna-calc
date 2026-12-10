@@ -279,6 +279,7 @@
   <button class="btn" id="btnOrders">Заказы</button>
   <button class="btn" id="btnReport" hidden>Отчёт</button>
   <button class="btn" id="btnYearReport" hidden>Годовой отчёт</button>
+  <button class="btn" id="btnLog" hidden>Журнал</button>
   <button class="btn" id="btnLogout">Выйти</button>
 </header>
 
@@ -311,7 +312,22 @@
     <h2>Отчёт по оплате</h2>
     <div id="reportBody"></div>
   </section>
-
+  
+  <section class="card" id="secLog" hidden>
+    <h2>Журнал входов</h2>
+    <div class="row" style="margin-bottom:10px">
+      <div>
+        <label>Период</label>
+        <select id="logPeriod">
+          <option value="cur">Текущий месяц</option>
+          <option value="prev">Прошлый месяц</option>
+          <option value="all">Всё время</option>
+        </select>
+      </div>
+    </div>
+    <div id="logBody"></div>
+  </section>
+  
   <section class="card" id="secYear" hidden>
     <h2>Годовой отчёт</h2>
     <div class="row" style="margin-bottom:10px">
@@ -365,7 +381,7 @@
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='3.7';
+const APP_VERSION='3.8';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -389,6 +405,66 @@ function fmtDateTime(ts){if(!ts)return'';const d=new Date(ts),p=n=>String(n).pad
 
 /* ============ фильтр заказов по периоду ============ */
 const LS_PERIOD='shF_period';
+/* ============ журнал посещений: сессии пользователей ============ */
+/* сессия: вход → «пульсы» раз в минуту → конец (выход или закрытие страницы).
+   Записи хранятся локально и синхронизируются с базой; пусть даже офлайн-сессии
+   уедут на сервер при следующем успешном соединении. */
+const LS_VIS='shF_visits', LS_CURV='shF_curvisit';
+let curVisit=null,visitsPing=0;
+
+function loadVisits(){try{const a=JSON.parse(localStorage.getItem(LS_VIS));return Array.isArray(a)?a:[];}catch(e){return[];}}
+function saveVisits(a){try{localStorage.setItem(LS_VIS,JSON.stringify(a.slice(-500)));}catch(e){}}
+function loadCurVisit(){try{return JSON.parse(localStorage.getItem(LS_CURV))||null;}catch(e){return null;}}
+function saveCurVisit(v){try{localStorage.setItem(LS_CURV,JSON.stringify(v));}catch(e){}}
+function clearCurVisit(){try{localStorage.removeItem(LS_CURV);}catch(e){}}
+
+function startSession(){
+  const u=getUserName();
+  if(!u)return;
+  const prev=loadCurVisit();
+  if(prev&&prev.user===u&&!prev.end){
+    /* сессия не закрылась прошлый раз (страницу закрыли резко) — продолжаем её */
+    curVisit=prev;curVisit.last=Date.now();
+  }else{
+    curVisit={user:u,device:(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'мобильное':'компьютер',start:Date.now(),last:Date.now(),end:null,synced:false};
+  }
+  saveCurVisit(curVisit);
+  setTimeout(()=>{if(getToken())syncVisits();},1500);
+}
+function touchSession(){
+  if(!curVisit)return;
+  curVisit.last=Date.now();
+  saveCurVisit(curVisit);
+  visitsPing++;
+  if(visitsPing%5===0)syncVisits(); /* на сервер — раз в 5 минут */
+}
+function endSession(){
+  if(!curVisit)return;
+  curVisit.last=Date.now();curVisit.end=Date.now();
+  const v=loadVisits();v.push(curVisit);saveVisits(v);
+  curVisit=null;clearCurVisit();
+}
+window.addEventListener('beforeunload',endSession);
+function syncVisits(){
+  const pend=loadVisits().filter(v=>!v.synced).map(v=>({user:v.user,device:v.device,start:v.start,last:v.last,end:v.end}));
+  if(curVisit)pend.push({user:curVisit.user,device:curVisit.device,start:curVisit.start,last:curVisit.last,end:curVisit.end});
+  if(!pend.length)return Promise.resolve(false);
+  return cloudPost({action:'logVisit',visits:pend}).then(res=>{
+    if(res&&res.ok){
+      const list=loadVisits();list.forEach(v=>v.synced=true);saveVisits(list);
+      if(curVisit){curVisit.synced=true;saveCurVisit(curVisit);}
+      return true;
+    }
+    return false;
+  }).catch(()=>false);
+}
+function fmtDur(ms){
+  if(!(ms>0))return'—';
+  const m=Math.round(ms/60000);
+  if(m<60)return m+' мин';
+  const h=Math.floor(m/60),r=m%60;
+  return h+' ч'+(r?' '+r+' мин':'');
+}
 function getPeriod(){try{return localStorage.getItem(LS_PERIOD)||'cur';}catch(e){return 'cur';}}
 function setPeriod(v){try{localStorage.setItem(LS_PERIOD,v);}catch(e){}}
 function ordersInPeriod(list,mode){
@@ -438,16 +514,22 @@ function updateLoginBadge(){
   if(b)b.textContent='Выйти'+(getUserName()?' · '+getUserName():'');
   const rb=document.getElementById('btnReport');
   if(rb)rb.hidden=!isSergey();
+  const lb=document.getElementById('btnLog');
+  if(lb)lb.hidden=!isSergey();
   const yb=document.getElementById('btnYearReport');
   if(yb)yb.hidden=!isSergey();
 }
 function doLogout(){
+  endSession();
+  syncVisits();
   setToken('');setUserName('');updateLoginBadge();
   showWorkspace(false);
   const sr=document.getElementById('secReport');
   if(sr)sr.hidden=true;
   const sy=document.getElementById('secYear');
   if(sy)sy.hidden=true;
+  const sl=document.getElementById('secLog');
+  if(sl)sl.hidden=true;
   showLogin(true);
 }
 function showLogin(show){
@@ -484,10 +566,10 @@ function workspaceVisible(){
   return el&&!el.hidden;
 }
 /* ============ вкладки: на экране только один раздел ============ */
-const TABS={workspace:WORKSPACE.concat(['printArea']),orders:['secOrders'],report:['secReport'],year:['secYear']};
+const TABS={workspace:WORKSPACE.concat(['printArea']),orders:['secOrders'],report:['secReport'],log:['secLog'],year:['secYear'],};
 function showTab(tab){
   /* сначала прячем всё */
-  WORKSPACE.concat(['secOrders','secReport','secYear','printArea']).forEach(id=>{
+  WORKSPACE.concat(['secOrders','secReport','secYear','secLog','printArea']).forEach(id=>{
     const el=document.getElementById(id);if(el)el.hidden=true;
   });
   /* потом показываем нужную вкладку */
@@ -1020,6 +1102,68 @@ function renderReport(){
   c.innerHTML=html;
 }
 
+/* ============ журнал входов (только Sergey) ============ */
+const LS_LOGPER='shF_logper';
+function getLogPeriod(){try{return localStorage.getItem(LS_LOGPER)||'cur';}catch(e){return 'cur';}}
+function renderVisitsLog(){
+  const body=document.getElementById('logBody');
+  if(!body)return;
+  const sel=document.getElementById('logPeriod');
+  const mode=sel?sel.value:getLogPeriod();
+  try{localStorage.setItem(LS_LOGPER,mode);}catch(e){}
+  const p2=n=>String(n).padStart(2,'0');
+  const now=new Date();
+  const inPeriod=v=>{
+    const d=new Date(v.start);
+    const ym=d.getFullYear()+'-'+p2(d.getMonth()+1);
+    if(mode==='all')return true;
+    if(mode==='cur')return ym===now.getFullYear()+'-'+p2(now.getMonth()+1);
+    const pm=new Date(now.getFullYear(),now.getMonth()-1,1);
+    return ym===pm.getFullYear()+'-'+p2(pm.getMonth()+1);
+  };
+  /* сводим серверные и локальные записи (дубликаты — по паре пользователь+время входа) */
+  const seen={},list=[];
+  loadVisits().concat(curVisit?[curVisit]:[]).forEach(v=>{
+    const k=v.user+'|'+v.start;
+    if(!seen[k]){seen[k]=true;if(inPeriod(v))list.push(v);}
+  });
+  body.innerHTML='<div class="muted">Загружаю записи из базы…</div>';
+  cloudPost({action:'getVisits'}).then(res=>{
+    if(res&&res.ok&&Array.isArray(res.visits)){
+      res.visits.forEach(sv=>{
+        const k=sv.user+'|'+sv.start;
+        if(!seen[k]){seen[k]=true;sv.synced=true;if(inPeriod(sv))list.push(sv);}
+      });
+    }
+    drawLog(list);
+  }).catch(()=>drawLog(list));
+  function drawLog(rows){
+    rows.sort((a,b)=>b.start-a.start);
+    const byUser={};
+    rows.forEach(v=>{
+      if(!byUser[v.user])byUser[v.user]={sessions:0,total:0,rows:[]};
+      const dur=(v.end||v.last||v.start)-v.start;
+      byUser[v.user].sessions++;byUser[v.user].total+=dur;byUser[v.user].rows.push(v);
+    });
+    const users=Object.keys(byUser).sort((a,b)=>byUser[b].total-byUser[a].total);
+    if(!users.length){body.innerHTML='<div class="muted">В выбранном периоде входов нет.</div>';return;}
+    let html='';
+    users.forEach(u=>{
+      const g=byUser[u];
+      html+='<div class="item-card"><div class="item-head"><b>'+esc(u)+'</b>'
+        +'<span class="muted">сессий: '+g.sessions+' · всего: '+fmtDur(g.total)+'</span></div>';
+      g.rows.slice(0,40).forEach(v=>{
+        const s=new Date(v.start),e=v.end?new Date(v.end):null;
+        const time=s.getHours()+':'+p2(s.getMinutes())+' – '+(e?e.getHours()+':'+p2(e.getMinutes()):'сейчас');
+        html+='<div class="muted" style="font-size:13px">'+p2(s.getDate())+'.'+p2(s.getMonth()+1)+' · '+time+' · '+fmtDur((v.end||v.last||v.start)-v.start)+'</div>';
+      });
+      if(g.rows.length>40)html+='<div class="muted" style="font-size:12.5px">…и ещё '+(g.rows.length-40)+' сессий</div>';
+      html+='</div>';
+    });
+    body.innerHTML=html;
+  }
+}
+
 /* ============ годовой отчёт (только Sergey) ============ */
 const MONTHS=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 function renderYearReport(){
@@ -1229,7 +1373,16 @@ function init(){
     if(!showing)renderYearReport();
   });
   document.getElementById('yearSelect').addEventListener('change',renderYearReport);
-
+  document.getElementById('btnLog').addEventListener('click',()=>{
+    const showing=!document.getElementById('secLog').hidden;
+    showTab(showing?'none':'log');
+    if(!showing){TABS.log=['secLog'];renderVisitsLog();}
+  });
+  const lpSel=document.getElementById('logPeriod');
+  if(lpSel){
+    lpSel.value=getLogPeriod();
+    lpSel.addEventListener('change',renderVisitsLog);
+  }
   /* принудительная проверка базы по кнопке */
   document.getElementById('btnCloudRefresh').addEventListener('click',()=>{
     const btn=document.getElementById('btnCloudRefresh');
@@ -1257,6 +1410,7 @@ function init(){
         setToken(res.token);setUserName(res.user||li.value.trim());
         updateLoginBadge();li.value='';lp.value='';showLogin(false);
         flash('Вход выполнен: '+(res.user||li.value));
+		startSession();syncVisits();
         syncDown(true);
       }else{
         msg.textContent='Неверный логин или пароль';msg.hidden=false;
@@ -1271,6 +1425,8 @@ function init(){
   document.getElementById('btnLogout').addEventListener('click',doLogout);
   updateLoginBadge();
   if(getToken())syncDown(true);else showLogin(true);
+  if(getToken())startSession();
+  setInterval(touchSession,60000);
 }
 
 init();
