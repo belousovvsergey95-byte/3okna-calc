@@ -42,26 +42,34 @@
   /* ---------- шапка ---------- */
   header{
     background:var(--card);border-bottom:1px solid var(--line);
-    padding:10px 18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+    padding:10px 18px;
   }
-  header h1{
-    font-size:16px;font-weight:700;margin:0 14px 0 0;letter-spacing:.01em;
-    display:flex;align-items:center;gap:8px;
+  /* первая строка: база слева, бренд справа */
+  .top-row{
+    display:flex;align-items:center;gap:8px;width:100%;
+    justify-content:space-between;flex-wrap:wrap;
   }
-  header h1::before{
-    content:"";width:20px;height:20px;border-radius:4px;
-    background:url("https://static.tildacdn.com/tild3033-6332-4637-b339-636664333232/_1.png") center/contain no-repeat;
-    display:inline-block;flex:0 0 auto;
-  }
-  header h1 .ver{
+  .cloud-group{display:inline-flex;align-items:center;gap:8px}
+  .ver{
     display:inline-flex;align-items:center;
     font-size:10.5px;font-weight:600;letter-spacing:.03em;
     color:var(--ink-faint);background:var(--card-alt);
     border:1px solid var(--line);border-radius:999px;
     padding:1px 7px;user-select:none;
   }
+  /* бренд у правого края: сначала название, потом логотип */
+  .brand{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:16px;font-weight:700;letter-spacing:.01em;
+  }
+  .brand-logo{
+    width:20px;height:20px;border-radius:4px;
+    background:url("https://static.tildacdn.com/tild3033-6332-4637-b339-636664333232/_1.png") center/contain no-repeat;
+    display:inline-block;flex:0 0 auto;
+  }
+  /* вторая строка: кнопки */
+  .menu{display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:8px}
   header .btn{padding:7px 14px;font-size:14px;min-height:34px}
-  .cloud-group{display:inline-flex;align-items:center;gap:8px;margin-right:auto}
   .cloud-badge{
     display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-soft);
     cursor:default;padding:4px 12px;border-radius:999px;border:1px solid var(--line);
@@ -232,10 +240,10 @@
   /* ---------- мобильные ---------- */
   @media (max-width:720px){
     body{font-size:15.5px}
-    header{padding:8px 10px;gap:6px}
-    header h1{font-size:15px;width:100%;margin-bottom:4px}
-    header .btn{flex:1 1 44%;padding:5px 8px;font-size:13.5px;min-height:32px}
-    .cloud-group{order:-1;width:100%;justify-content:flex-start;margin-bottom:2px}
+    header{padding:8px 10px}
+    header .btn{padding:5px 8px;font-size:13.5px;min-height:32px}
+    .menu{margin-top:6px}
+    .menu .btn{flex:1 1 44%}
     main{padding:12px 10px 40px}
     .card{padding:14px;border-radius:12px}
     h2{font-size:13.5px;margin-bottom:12px}
@@ -256,7 +264,7 @@
     .err,.ok{font-size:14.5px}
   }
   @media (max-width:380px){
-    header .btn{flex:1 1 44%}
+    .menu .btn{flex:1 1 44%}
     .bottom-bar .btn{flex:1 1 100%}
   }
 </style>
@@ -264,24 +272,29 @@
 <body>
 
 <header class="no-print">
-  <h1>3okna.pro<span class="ver" id="verBadge"></span></h1>
-  <span class="cloud-group">
-    <span class="cloud-badge" id="cloudBadge" title="Состояние общей базы"><span class="dot"></span><span id="cloudText">проверяю базу…</span></span>
-    <button class="cloud-refresh" id="btnCloudRefresh" title="Проверить доступность базы" aria-label="Проверить базу">
-      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-    </button>
-    <button class="theme-toggle" id="btnTheme" title="Переключить тему" aria-label="Переключить тему">
-      <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
-      <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></svg>
-    </button>
-  </span>
-  <button class="btn" id="btnNew">Новый заказ</button>
-  <button class="btn" id="btnSave">Сохранить заказ</button>
-  <button class="btn" id="btnOrders">Заказы</button>
-  <button class="btn" id="btnReport" hidden>Отчёт</button>
-  <button class="btn" id="btnYearReport" hidden>Годовой отчёт</button>
-  <button class="btn" id="btnLog" hidden>Журнал</button>
-  <button class="btn" id="btnLogout">Выйти</button>
+  <div class="top-row">
+    <span class="cloud-group">
+      <span class="cloud-badge" id="cloudBadge" title="Состояние общей базы"><span class="dot"></span><span id="cloudText">проверяю базу…</span></span>
+      <button class="cloud-refresh" id="btnCloudRefresh" title="Проверить доступность базы" aria-label="Проверить базу">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+      </button>
+      <button class="theme-toggle" id="btnTheme" title="Переключить тему" aria-label="Переключить тему">
+        <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></svg>
+      </button>
+      <span class="ver" id="verBadge"></span>
+    </span>
+    <div class="brand"><span>3okna.pro</span><span class="brand-logo"></span></div>
+  </div>
+  <nav class="menu">
+    <button class="btn" id="btnNew">Новый заказ</button>
+    <button class="btn" id="btnSave">Сохранить заказ</button>
+    <button class="btn" id="btnOrders">Заказы</button>
+    <button class="btn" id="btnReport" hidden>Отчёт</button>
+    <button class="btn" id="btnYearReport" hidden>Годовой отчёт</button>
+    <button class="btn" id="btnLog" hidden>Журнал</button>
+    <button class="btn" id="btnLogout">Выйти</button>
+  </nav>
 </header>
 
 <main class="no-print">
@@ -299,6 +312,7 @@
       <div>
         <label>Период</label>
         <select id="ordersPeriod">
+          <option value="week">Текущая неделя</option>
           <option value="cur">Текущий месяц</option>
           <option value="prev">Прошлый месяц</option>
           <option value="q">Последние 3 месяца</option>
@@ -324,6 +338,8 @@
       <div>
         <label>Период</label>
         <select id="logPeriod">
+          <option value="day">Текущий день</option>
+          <option value="week">Текущая неделя</option>
           <option value="cur">Текущий месяц</option>
           <option value="prev">Прошлый месяц</option>
           <option value="all">Всё время</option>
@@ -386,7 +402,7 @@
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='3.9';
+const APP_VERSION='4.1';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -477,6 +493,13 @@ function ordersInPeriod(list,mode){
   const now=new Date();
   const keyOf=o=>String(o.date||todayStr()).slice(0,7); /* первые 7 символов: «2026-12» */
   if(mode==='all')return list;
+  if(mode==='week'){
+    /* с понедельника текущей недели */
+    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    d.setDate(d.getDate()-((d.getDay()+6)%7));
+    const from=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+    return list.filter(o=>String(o.date||todayStr())>=from);
+  }
   if(mode==='cur'){
     const c=now.getFullYear()+'-'+p2(now.getMonth()+1);
     return list.filter(o=>keyOf(o)===c);
@@ -1138,6 +1161,14 @@ function renderVisitsLog(){
     const d=new Date(v.start);
     const ym=d.getFullYear()+'-'+p2(d.getMonth()+1);
     if(mode==='all')return true;
+    /* текущий день: с 00:00 сегодняшнего утра */
+    if(mode==='day')return v.start>=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+    /* текущая неделя: с 00:00 понедельника */
+    if(mode==='week'){
+      const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+      mon.setDate(mon.getDate()-((mon.getDay()+6)%7));
+      return v.start>=mon.getTime();
+    }
     if(mode==='cur')return ym===now.getFullYear()+'-'+p2(now.getMonth()+1);
     const pm=new Date(now.getFullYear(),now.getMonth()-1,1);
     return ym===pm.getFullYear()+'-'+p2(pm.getMonth()+1);
