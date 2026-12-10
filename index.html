@@ -402,7 +402,7 @@
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='5.1';
+const APP_VERSION='5.2';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -645,81 +645,140 @@ function cloudPost(req){
     xhr.send(JSON.stringify(Object.assign({token:getToken()},req)));
   });
 }
-/* тихая отправка (без уведомлений) — для подтягивания локальной версии на сервер */
+/* ---------- синхронизация v5.2 ---------- */
+let syncInProgress=false;
+function normalizeDeleteQueue(){
+  const raw=loadPDel(),out=[];
+  raw.forEach(x=>{
+    if(typeof x==='string')out.push({id:x,deletedAt:Date.now()});
+    else if(x&&x.id)out.push({id:String(x.id),deletedAt:Number(x.deletedAt)||Date.now()});
+  });
+  const byId={};out.forEach(x=>{if(!byId[x.id]||x.deletedAt>byId[x.id].deletedAt)byId[x.id]=x;});
+  return Object.keys(byId).map(id=>byId[id]);
+}
+function saveDeleteQueue(q){savePDel(q);}
+function replaceLocalOrder(o){
+  const list=loadOrders(),i=list.findIndex(x=>x.id===o.id);
+  if(i>=0)list[i]=o;else list.push(o);
+  list.sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
+  localStorage.setItem(LS_ORD,JSON.stringify(list));
+  return list;
+}
+function removeLocalOrder(id){
+  localStorage.setItem(LS_ORD,JSON.stringify(loadOrders().filter(x=>x&&x.id!==id)));
+}
+/* Отправка версии. Сервер может вернуть более новую версию, если она победила по savedAt. */
 function pushOrderSilent(o){
   return cloudPost({action:'saveOrder',order:o}).then(res=>{
-    if(res&&res.ok){
-      o.synced=true;
-      const list=loadOrders(),i=list.findIndex(x=>x.id===o.id);
-      if(i>=0){list[i]=o;localStorage.setItem(LS_ORD,JSON.stringify(list));renderOrdersList();}
-      return true;
+    if(!res||!res.ok)return false;
+    if(res.deleted){removeLocalOrder(o.id);return true;}
+    if(res.accepted===false&&res.order){
+      const server=Object.assign({},res.order,{synced:true});
+      replaceLocalOrder(server);
+    }else{
+      const accepted=Object.assign({},res.order||o,{synced:true});
+      replaceLocalOrder(accepted);
     }
-    return false;
+    return true;
   }).catch(()=>false);
 }
-function syncDown(silent){
-  setCloudStatus('',lastBaseCount,'проверяю базу…');
-  return cloudGet().then(d=>{
-    const server=d.orders||[];
-    const sMap={};server.forEach(o=>{if(o&&o.id){o.synced=true;sMap[o.id]=o;}});
-    const pd=loadPDel(),pdSet={};pd.forEach(id=>{pdSet[id]=true;});
-    const local=loadOrders();
+async function syncDown(silent){
+  if(syncInProgress)return false;
+  syncInProgress=true;
+  setCloudStatus('',lastBaseCount,'синхронизация…');
+  try{
+    /* Сначала выполняем отложенные удаления. */
+    let queue=normalizeDeleteQueue();
+    saveDeleteQueue(queue); // фиксируем время старых записей очереди, чтобы оно не менялось при повторах
+    for(const item of queue){
+      const res=await cloudPost({action:'deleteOrder',id:item.id,deletedAt:item.deletedAt});
+      if(res&&res.ok){queue=queue.filter(x=>x.id!==item.id);saveDeleteQueue(queue);}
+    }
+    const d=await cloudGet();
+    if(!d||d.error)throw new Error(d&&d.error==='unauthorized'?'требуется вход':'ошибка чтения базы');
+    const server=Array.isArray(d.orders)?d.orders:[];
+    const deleted=Array.isArray(d.deleted)?d.deleted:[];
+    const delMap={};
+    deleted.forEach(x=>{if(x&&x.id)delMap[x.id]=Number(x.deletedAt)||0;});
+    queue.forEach(x=>{delMap[x.id]=Math.max(delMap[x.id]||0,x.deletedAt);});
+    const sMap={};server.forEach(o=>{if(o&&o.id)sMap[o.id]=o;});
+    let local=loadOrders().filter(o=>o&&o.id);
     const merged=[];
-    /* 1. всё, что есть на сервере */
-    Object.keys(sMap).forEach(id=>{
-      if(pdSet[id])return; /* помечен к удалению — не возвращаем */
-      const s=sMap[id],l=local.find(x=>x.id===id);
-      if(l&&(l.savedAt||0)>(s.savedAt||0)){
-        /* локальная версия новее (редактирование офлайн) — берём её */
-        const take=Object.assign({},l,{synced:l.synced===true});
-        merged.push(take);
-        if(take.synced)pushOrderSilent(copy(take)); /* подтягиваем новую версию на сервер */
-      }else{
-        merged.push(s);
+    /* Серверные версии — основа. Локальная версия побеждает только при более позднем savedAt. */
+    for(const id of Object.keys(sMap)){
+      const so=sMap[id],lo=local.find(x=>x.id===id),deletedAt=delMap[id]||0;
+      if(deletedAt>=(Number(so.savedAt)||0))continue;
+      if(lo&&(Number(lo.savedAt)||0)>(Number(so.savedAt)||0)){
+        const candidate=Object.assign({},lo,{synced:false});
+        const ok=await pushOrderSilent(copy(candidate));
+        const refreshed=loadOrders().find(x=>x.id===id);
+        if(ok&&refreshed)merged.push(refreshed);
+        else merged.push(candidate);
+      }else merged.push(Object.assign({},so,{synced:true}));
+    }
+    /* Новые локальные заказы автоматически отправляются в Google. */
+    for(const lo of local){
+      if(sMap[lo.id])continue;
+      if((delMap[lo.id]||0)>=(Number(lo.savedAt)||0))continue;
+      if(lo.synced===false||!lo.synced){
+        const candidate=Object.assign({},lo,{synced:false});
+        const ok=await pushOrderSilent(copy(candidate));
+        const refreshed=loadOrders().find(x=>x.id===lo.id);
+        if(ok&&refreshed)merged.push(refreshed);else merged.push(candidate);
       }
-    });
-    /* 2. локальные заказы, которых нет на сервере: остаются, если не подтверждены как «в базе» */
-    local.forEach(o=>{
+    }
+    /* Учитываем изменения, которые пользователь мог сохранить, пока шла синхронизация. */
+    const unique={};merged.forEach(o=>{if(o&&o.id)unique[o.id]=o;});
+    loadOrders().forEach(o=>{
       if(!o||!o.id)return;
-      if(sMap[o.id]||pdSet[o.id])return;
-      if(!o.synced)merged.push(o);
+      const current=unique[o.id];
+      if(!current||(Number(o.savedAt)||0)>=(Number(current.savedAt)||0))unique[o.id]=o;
     });
-    merged.sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
-    localStorage.setItem(LS_ORD,JSON.stringify(merged));
+    /* Повторно применяем очередь удалений, включая удаления во время запроса. */
+    normalizeDeleteQueue().forEach(x=>{
+      const current=unique[x.id];
+      if(current&&(Number(x.deletedAt)||0)>=(Number(current.savedAt)||0))delete unique[x.id];
+    });
+    const finalList=Object.values(unique).sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
+    localStorage.setItem(LS_ORD,JSON.stringify(finalList));
     renderOrdersList();
-    /* в индикаторе показываем только количество заказов в базе */
-    const inBase=merged.filter(o=>o.synced).length;
-    const pend=merged.filter(o=>!o.synced).length;
+    const inBase=finalList.filter(o=>o.synced).length;
+    const pend=finalList.filter(o=>!o.synced).length;
     lastBaseCount=inBase;
-    setCloudStatus('ok',inBase,'база на связи · в базе: '+inBase+(pend?' · не в базе: '+pend:''));
-    if(!silent)flash('Синхронизировано с общей базой: в базе '+inBase+(pend?', не в базе: '+pend:''));
+    setCloudStatus(pend||queue.length?'':'ok',inBase,'база на связи · в базе: '+inBase+(pend?' · ожидают отправки: '+pend:'')+(queue.length?' · ожидают удаления: '+queue.length:''));
+    if(!silent)flash('Синхронизация завершена: в базе '+inBase+(pend?', ожидают отправки: '+pend:''));
     return true;
-  }).catch(e=>{
+  }catch(e){
     if(e.message!=='требуется вход')setCloudStatus('fail',lastBaseCount,'база недоступна ('+e.message+') — работаем локально');
-    if(!silent)flash('Не удалось связаться с базой: '+e.message);
+    if(!silent)flash('Не удалось синхронизироваться: '+e.message);
     return false;
-  });
+  }finally{syncInProgress=false;}
 }
-/* отправка заказа в базу (с уведомлениями) */
+/* Отправка заказа с уведомлением. При конфликте принимаем версию с сервера, если она новее. */
 function syncPush(orderObj){
   cloudPost({action:'saveOrder',order:orderObj}).then(res=>{
-    if(res&&res.ok){
-      orderObj.synced=true;
-      const list=loadOrders(),i=list.findIndex(x=>x.id===orderObj.id);
-      if(i>=0){list[i]=orderObj;localStorage.setItem(LS_ORD,JSON.stringify(list));}
-      renderOrdersList();saveDraft();
-      lastBaseCount=loadOrders().filter(o=>o.synced).length;
-      setCloudStatus('ok',lastBaseCount,'сохранено в базу: '+(orderObj.name||'заказ'));
+    if(!res||!res.ok)throw new Error(res&&res.error||'ошибка записи');
+    if(res.deleted){removeLocalOrder(orderObj.id);renderOrdersList();flash('Заказ уже удалён на другом устройстве');return;}
+    if(res.accepted===false&&res.order){
+      replaceLocalOrder(Object.assign({},res.order,{synced:true}));
+      flash('В Google уже сохранена более новая версия заказа');
+    }else{
+      const accepted=Object.assign({},res.order||orderObj,{synced:true});
+      replaceLocalOrder(accepted);
       flash('Сохранено в общую базу: '+(orderObj.name||'заказ'));
-    }else throw new Error(res&&res.error||'ошибка записи');
+    }
+    renderOrdersList();saveDraft();
+    lastBaseCount=loadOrders().filter(o=>o.synced).length;
+    setCloudStatus('ok',lastBaseCount,'база на связи · в базе: '+lastBaseCount);
   }).catch(()=>{
-    orderObj.synced=false;
-    const list=loadOrders(),i=list.findIndex(x=>x.id===orderObj.id);
-    if(i>=0){list[i]=orderObj;localStorage.setItem(LS_ORD,JSON.stringify(list));}
+    orderObj.synced=false;replaceLocalOrder(orderObj);
+    renderOrdersList();
     setCloudStatus('fail',lastBaseCount,'база недоступна — заказ сохранён только локально');
     flash('База недоступна — заказ сохранён только на этом устройстве');
   });
 }
+/* Повторяем синхронизацию при восстановлении сети и периодически, пока приложение открыто. */
+window.addEventListener('online',()=>{if(getToken())syncDown(true);});
 
 /* ============ расчёт комплектующих (внутри — метры) ============ */
 function computeParts(it){
@@ -1113,12 +1172,12 @@ function renderOrdersList(){
       renderOrdersList();saveDraft();flash('Заказ удалён');
       /* ставим в очередь удалений и пробуем удалить на сервере;
          если сейчас нет сети — повторится при следующей проверке базы */
-      const pd=loadPDel();
-      if(!pd.includes(id))pd.push(id);
-      savePDel(pd);
-      cloudPost({action:'deleteOrder',id:id}).then(()=>{
-        savePDel(loadPDel().filter(x=>x!==id));
-      }).catch(()=>{/* остаётся в очереди, повтор при следующей синхронизации */});
+      const pd=normalizeDeleteQueue();
+      const deletedAt=Date.now();
+      const old=pd.find(x=>x.id===id);
+      if(old)old.deletedAt=Math.max(old.deletedAt,deletedAt);else pd.push({id:id,deletedAt:deletedAt});
+      saveDeleteQueue(pd);
+      if(getToken())syncDown(true);
     }
   }));
 }
@@ -1461,9 +1520,10 @@ function init(){
     if(!li.value.trim()){msg.textContent='Введите логин';msg.hidden=false;return;}
     cloudPost({action:'login',login:li.value.trim(),password:lp.value}).then(res=>{
       if(res&&res.ok&&res.token){
-        setToken(res.token);setUserName(res.user||li.value.trim());
+        const loggedUser=res.user||li.value.trim();
+        setToken(res.token);setUserName(loggedUser);
         updateLoginBadge();li.value='';lp.value='';showLogin(false);
-        flash('Вход выполнен: '+(res.user||li.value));
+        flash('Вход выполнен: '+loggedUser);
 		startSession();syncVisits();
         syncDown(true);
       }else{
@@ -1481,6 +1541,7 @@ function init(){
   if(getToken())syncDown(true);else showLogin(true);
   if(getToken())startSession();
   setInterval(touchSession,60000);
+  setInterval(()=>{if(getToken()&&navigator.onLine)syncDown(true);},120000);
 }
 
 init();
