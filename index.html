@@ -402,7 +402,7 @@
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='5.4';
+const APP_VERSION='5.8';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -784,10 +784,11 @@ window.addEventListener('online',()=>{if(getToken())syncDown(true);});
 /* Формулы готового изделия:
    UNI классика:  Ш − 1,5 см × В + 10 см, зазоры 2 см по ширине, 2 см между рядами,
                   по 2 см от кромок рулона слева и справа;
-   UNI II:        Ш − 0,5 см × В + 15 см;
-   зебры:         Ш − 1,5 см, заготовка В × 2 + 20 см, зазор 10 см между деталями по ширине,
-                  по высоте зазора нет — рез по границе деталей;
-   Отвес:         полотно В + 0,5 см, по ширине — по замеру. */
+   UNI II:        Ш − 1,5 см × В + 10 см, те же зазоры, что у классики;
+   зебры:         Ш − 1,5 см, заготовка В × 2 + 20 см, зазоры 10 см между деталями
+                  по ширине и 10 см между рядами по высоте;
+   Отвес:         полотно В + 0,5 см, по ширине — по замеру,
+                  зазоры 2 см между изделиями по ширине и по высоте. */
 function computeParts(it){
   const W=it.w,H=it.h,t=it.type;
   const parts=[];let fabW,fabL,zebra=false,gapW=0,gapH=0;
@@ -803,25 +804,25 @@ function computeParts(it){
     parts.push({name:'Доп. профиль высокий',len:W,qty:1});
     parts.push({name:'Короб UNI',len:W,qty:1});
     parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
-    fabW=W-0.005;fabL=H+0.15;
+    fabW=W-0.015;fabL=H+0.10;gapW=0.02;gapH=0.02;
   }else if(t==='zebra'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
     parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
     parts.push({name:'Профиль дополнительный для UNI-зебра',len:W,qty:1});
     parts.push({name:'Короб белый UNI',len:W,qty:1});
     parts.push({name:'Направляющая плоская белая UNI',len:H-0.04,qty:2});
-    fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0;
+    fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0.10;
   }else if(t==='zebra2'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
     parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
     parts.push({name:'Доп. профиль высокий универсальный UNI',len:W,qty:1});
     parts.push({name:'Короб белый UNI',len:W,qty:1});
     parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
-    fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0;
+    fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0.10;
   }else if(t==='otves'){
     /* Отвес: полотно В + 0,5 см, по ширине — по замеру.
        Из комплектующих — только два отвеса длиной с ширину ткани. */
-    fabW=W;fabL=H+0.005;
+    fabW=W;fabL=H+0.005;gapW=0.02;gapH=0.02;
     parts.push({name:'Отвес',len:fabW,qty:2});
   }
   return{parts,fabric:{w:fabW,l:fabL},zebra,gapW,gapH};
@@ -887,7 +888,7 @@ function calculate(){
     fit.sort((a,b)=>b.l-a.l);
     const rows=[];
     /* Зазор между соседними деталями в ряду — максимальный из зазоров деталей ряда
-       (у зебры 10 см, у классики 2 см, у UNI II и отвеса 0). */
+       (у зебры 10 см, у классики 2 см, у отвеса 2 см). */
     function rowGapW(pieces){
       let g=0;
       pieces.forEach(q=>{if(q.gapW>g)g=q.gapW;});
