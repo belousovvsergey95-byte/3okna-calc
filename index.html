@@ -44,7 +44,6 @@
     background:var(--card);border-bottom:1px solid var(--line);
     padding:10px 18px;
   }
-  /* первая строка: база слева, бренд справа */
   .top-row{
     display:flex;align-items:center;gap:8px;width:100%;
     justify-content:space-between;flex-wrap:wrap;
@@ -57,7 +56,6 @@
     border:1px solid var(--line);border-radius:999px;
     padding:1px 7px;user-select:none;
   }
-  /* бренд у правого края: сначала название, потом логотип */
   .brand{
     display:inline-flex;align-items:center;gap:8px;
     font-size:16px;font-weight:700;letter-spacing:.01em;
@@ -67,7 +65,6 @@
     background:url("https://static.tildacdn.com/tild3033-6332-4637-b339-636664333232/_1.png") center/contain no-repeat;
     display:inline-block;flex:0 0 auto;
   }
-  /* вторая строка: кнопки */
   .menu{display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:8px}
   header .btn{padding:7px 14px;font-size:14px;min-height:34px}
   .cloud-badge{
@@ -80,7 +77,6 @@
   .cloud-badge.st-ok .dot{background:var(--ok)}
   .cloud-badge.st-fail{color:var(--dan);border-color:var(--dan-line);background:var(--dan-soft)}
   .cloud-badge.st-fail .dot{background:var(--dan)}
-  /* кнопка проверки базы */
   .cloud-refresh{
     display:inline-flex;align-items:center;justify-content:center;
     width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
@@ -90,7 +86,6 @@
   .cloud-refresh:hover{background:var(--refresh-hover);color:var(--acc);border-color:var(--btn-hover-border)}
   .cloud-refresh.spinning svg{animation:spin .9s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
-  /* кнопка переключения темы */
   .theme-toggle{
     display:inline-flex;align-items:center;justify-content:center;
     width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
@@ -104,7 +99,6 @@
   [data-theme="dark"] .theme-toggle .icon-sun{display:block}
 
   main{max-width:960px;margin:0 auto;padding:20px 16px 48px}
-  /* ---------- карточки ---------- */
   .card{
     background:var(--card);border:1px solid var(--line);border-radius:14px;
     padding:20px;margin-bottom:16px;box-shadow:0 1px 2px var(--shadow);
@@ -122,7 +116,8 @@
   select option{background:var(--card);color:var(--ink)}
   .row{display:flex;gap:12px;flex-wrap:wrap}
   .row>div{flex:1;min-width:160px}
-  /* ---------- кнопки ---------- */
+  .chk{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink);text-transform:none;letter-spacing:0;font-weight:500;cursor:pointer;margin-top:6px;user-select:none}
+  .chk input{width:16px;height:16px;accent-color:var(--acc);flex:0 0 auto}
   .btn{
     padding:10px 18px;font-size:15px;border:1px solid var(--line-strong);border-radius:10px;
     background:var(--card);color:var(--ink);cursor:pointer;min-height:44px;font-weight:500;
@@ -135,7 +130,6 @@
   .btn.danger{color:var(--dan);border-color:var(--dan-line);background:var(--card)}
   .btn.danger:hover{background:var(--dan-soft)}
   .btn.small{padding:7px 13px;font-size:13.5px;min-height:36px;border-radius:8px}
-  /* ---------- блоки изделий и тканей ---------- */
   .item-card{
     border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;
     background:var(--card-alt);
@@ -152,7 +146,6 @@
     background:var(--flash-bg);color:var(--flash-ink);padding:11px 20px;border-radius:999px;
     font-size:14.5px;z-index:50;max-width:92vw;box-shadow:0 6px 20px var(--shadow-flash);
   }
-  /* галочки статуса заказа в списке заказов */
   .ord-chk{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;margin:4px 14px 0 2px;cursor:pointer;user-select:none}
   .ord-chk input{width:16px;height:16px;accent-color:var(--acc);flex:0 0 auto}
   .bottom-bar{
@@ -160,7 +153,6 @@
     padding:4px 2px;
   }
   .bottom-bar .btn{min-width:170px}
-  /* ---------- экран входа ---------- */
   #loginOverlay{
     position:fixed;inset:0;background:var(--bg);z-index:100;
     display:flex;align-items:center;justify-content:center;padding:20px;
@@ -171,7 +163,6 @@
   .login-card h2{text-align:center}
   .login-version{margin-top:14px;text-align:center;font-size:11.5px;color:var(--ink-faint);letter-spacing:.03em;user-select:none}
 
-  /* ---------- печатные листы ---------- */
   #printArea{max-width:960px;margin:0 auto;padding:0 16px 40px}
   .sheet{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:16px 0;box-shadow:0 1px 2px var(--shadow)}
   .doc-head{font-size:16px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
@@ -188,7 +179,6 @@
   .memo{border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:12px 16px;margin:10px 0;font-size:14px;background:var(--card-alt)}
   .memo ol{margin:6px 0 2px 20px;padding:0}
   .danger{color:var(--dan)}
-  /* ---------- компактный вид: изделия и ткани ---------- */
   #itemList .item-card,#fabricList .item-card{padding:7px 9px;margin-bottom:6px;border-radius:9px}
   #itemList .item-card .row,#fabricList .item-card .row{gap:6px}
   #itemList .item-head,#fabricList .item-head{margin-bottom:4px;gap:6px}
@@ -204,7 +194,8 @@
   #itemList .item-head>span{display:inline-flex;align-items:center}
   #btnAddFabric,#btnAddItem{padding:6px 12px;font-size:13.5px;min-height:32px;border-radius:8px}
   #itemList .item-card .muted,#fabricList .item-card .muted{font-size:12.5px}
-  /* ---------- печать (всегда светлая) ---------- */
+  #fabricList .item-card .chk{font-size:11.5px;margin-top:2px}
+  #fabricList .item-card .chk input{width:14px;height:14px}
   @media print{
     :root{
       --bg:#fff;--card:#fff;--card-alt:#fff;
@@ -230,14 +221,11 @@
     .spec th,.spec td{padding:3px 4px;white-space:normal}
     .memo{font-size:10px}
     .doc-head{border-bottom-color:#999}
-    /* скрыть подзаголовок рулона и итог длины — только на печати */
     .prn-hide{display:none!important}
-    /* карта кроя: не разрезать и уместить на страницу */
     .roll-block{margin-top:0;padding:0;page-break-inside:avoid}
     .roll-block svg{max-height:250mm!important;width:auto!important;max-width:100%!important;height:auto!important;display:block;margin:0 auto}
     .sheet-land .doc-head{margin-bottom:6px}
   }
-  /* ---------- мобильные ---------- */
   @media (max-width:720px){
     body{font-size:15.5px}
     header{padding:8px 10px}
@@ -401,8 +389,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-/* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='5.9';
+const APP_VERSION='6.3';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -427,15 +414,8 @@ function fmtDateTime(ts){if(!ts)return'';const d=new Date(ts),p=n=>String(n).pad
 /* ============ фильтр заказов по периоду ============ */
 const LS_PERIOD='shF_period';
 /* ============ журнал посещений: сессии пользователей ============ */
-/* сессия: вход → «пульсы» раз в минуту → конец (выход или закрытие страницы).
-   Записи хранятся локально и синхронизируются с базой; пусть даже офлайн-сессии
-   уедут на сервер при следующем успешном соединении. */
 const LS_VIS='shF_visits', LS_CURV='shF_curvisit';
 let curVisit=null,visitsPing=0;
-
-/* «живая» сессия: с последнего пульса прошло не более 30 минут.
-   Если пульсов давно не было — сессия считается закрытой по времени
-   последнего пульса (браузер мог убить вкладку без события выхода). */
 const STALE_MS=30*60*1000;
 function sessionEndTs(v){
   if(v.end)return v.end;
@@ -452,7 +432,6 @@ function clearCurVisit(){try{localStorage.removeItem(LS_CURV);}catch(e){}}
 function startSession(){
   const u=getUserName();
   if(!u)return;
-  /* закрываем «зомби-сессии» этого пользователя: страницу закрывали без «Выйти» */
   const list=loadVisits();
   let changed=false;
   list.forEach(v=>{
@@ -462,12 +441,10 @@ function startSession(){
   const prev=loadCurVisit();
   if(prev&&prev.user===u&&!prev.end){
     if(Date.now()-(prev.last||prev.start)>STALE_MS){
-      /* прошлый визит давно не подавал признаков жизни — закрываем его и начинаем новый */
       prev.end=prev.last||prev.start;
       const v=loadVisits();v.push(prev);saveVisits(v);
       curVisit={user:u,device:(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'мобильное':'компьютер',start:Date.now(),last:Date.now(),end:null,synced:false};
     }else{
-      /* сессия не закрылась прошлый раз (страницу закрыли резко) — продолжаем её */
       curVisit=prev;curVisit.last=Date.now();
     }
   }else{
@@ -481,7 +458,7 @@ function touchSession(){
   curVisit.last=Date.now();
   saveCurVisit(curVisit);
   visitsPing++;
-  if(visitsPing%5===0)syncVisits(); /* на сервер — раз в 5 минут */
+  if(visitsPing%5===0)syncVisits();
 }
 function endSession(){
   if(!curVisit)return;
@@ -515,10 +492,9 @@ function setPeriod(v){try{localStorage.setItem(LS_PERIOD,v);}catch(e){}}
 function ordersInPeriod(list,mode){
   const p2=n=>String(n).padStart(2,'0');
   const now=new Date();
-  const keyOf=o=>String(o.date||todayStr()).slice(0,7); /* первые 7 символов: «2026-12» */
+  const keyOf=o=>String(o.date||todayStr()).slice(0,7);
   if(mode==='all')return list;
   if(mode==='week'){
-    /* с понедельника текущей недели */
     const d=new Date(now.getFullYear(),now.getMonth(),now.getDate());
     d.setDate(d.getDate()-((d.getDay()+6)%7));
     const from=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
@@ -533,7 +509,6 @@ function ordersInPeriod(list,mode){
     const c=d.getFullYear()+'-'+p2(d.getMonth()+1);
     return list.filter(o=>keyOf(o)===c);
   }
-  /* «q»: последние 3 месяца, включая текущий */
   const d=new Date(now.getFullYear(),now.getMonth()-2,1);
   const from=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-01';
   return list.filter(o=>String(o.date||todayStr())>=from);
@@ -542,7 +517,6 @@ function ordersInPeriod(list,mode){
 function loadOrders(){try{return JSON.parse(localStorage.getItem(LS_ORD))||[];}catch(e){return[];}}
 function saveDraft(){try{localStorage.setItem(LS_DRAFT,JSON.stringify(state));}catch(e){}}
 function loadDraft(){try{const d=JSON.parse(localStorage.getItem(LS_DRAFT));if(d&&d.items)return d;}catch(e){}return null;}
-/* очередь удалений: заказы, удалённые локально, но ещё не удалённые на сервере (нет сети) */
 function loadPDel(){try{const a=JSON.parse(localStorage.getItem(LS_PDEL));return Array.isArray(a)?a:[];}catch(e){return[];}}
 function savePDel(a){try{localStorage.setItem(LS_PDEL,JSON.stringify(a));}catch(e){}}
 let flashT=null;
@@ -596,7 +570,6 @@ function showLogin(show){
 }
 
 /* ============ индикатор состояния базы ============ */
-/* бейдж показывает только количество заказов в базе; подробности — в подсказке при наведении */
 let lastBaseCount=null;
 function setCloudStatus(mode,count,text){
   const b=document.getElementById('cloudBadge'),t=document.getElementById('cloudText');
@@ -617,29 +590,17 @@ function workspaceVisible(){
   const el=document.getElementById('secOrder');
   return el&&!el.hidden;
 }
-/* ============ вкладки: на экране только один раздел ============ */
 const TABS={workspace:WORKSPACE.concat(['printArea']),orders:['secOrders'],report:['secReport'],log:['secLog'],year:['secYear'],};
 function showTab(tab){
-  /* сначала прячем всё */
   WORKSPACE.concat(['secOrders','secReport','secYear','secLog','printArea']).forEach(id=>{
     const el=document.getElementById(id);if(el)el.hidden=true;
   });
-  /* потом показываем нужную вкладку */
   (TABS[tab]||[]).forEach(id=>{
     const el=document.getElementById(id);if(el)el.hidden=false;
   });
 }
 
 /* ============ общая база (Google Таблица + Apps Script) ============ */
-/* ЛОГИКА СИНХРОНИЗАЦИИ:
-   1. База — источник истины. Всё, что есть на сервере, попадает на устройство.
-   2. Локально дополнительно хранятся заказы с пометкой «не в базе» (synced=false):
-      созданные офлайн или не подтверждённые сервером. Они никогда не пропадают.
-   3. Если локальная версия заказа новее серверной (редактирование офлайн) — берётся локальная.
-   4. Удаление: заказ убирается локально сразу и ставится в «очередь удалений»;
-      на сервере он удаляется при первой возможности (сейчас или при следующей проверке базы).
-      Пока заказ числится в очереди, он не возвращается из базы в локальный список.
-   5. Все запросы идут с токеном; при отказе сервера появляется экран входа. */
 function cloudUrl(){return CLOUD_URL_DEFAULT||'';}
 function cloudGet(){
   return new Promise((resolve,reject)=>{
@@ -669,7 +630,6 @@ function cloudPost(req){
     xhr.send(JSON.stringify(Object.assign({token:getToken()},req)));
   });
 }
-/* ---------- синхронизация v5.2 ---------- */
 let syncInProgress=false;
 function normalizeDeleteQueue(){
   const raw=loadPDel(),out=[];
@@ -691,7 +651,6 @@ function replaceLocalOrder(o){
 function removeLocalOrder(id){
   localStorage.setItem(LS_ORD,JSON.stringify(loadOrders().filter(x=>x&&x.id!==id)));
 }
-/* Отправка версии. Сервер может вернуть более новую версию, если она победила по savedAt. */
 function pushOrderSilent(o){
   return cloudPost({action:'saveOrder',order:o}).then(res=>{
     if(!res||!res.ok)return false;
@@ -711,9 +670,8 @@ async function syncDown(silent){
   syncInProgress=true;
   setCloudStatus('',lastBaseCount,'синхронизация…');
   try{
-    /* Сначала выполняем отложенные удаления. */
     let queue=normalizeDeleteQueue();
-    saveDeleteQueue(queue); // фиксируем время старых записей очереди, чтобы оно не менялось при повторах
+    saveDeleteQueue(queue);
     for(const item of queue){
       const res=await cloudPost({action:'deleteOrder',id:item.id,deletedAt:item.deletedAt});
       if(res&&res.ok){queue=queue.filter(x=>x.id!==item.id);saveDeleteQueue(queue);}
@@ -728,7 +686,6 @@ async function syncDown(silent){
     const sMap={};server.forEach(o=>{if(o&&o.id)sMap[o.id]=o;});
     let local=loadOrders().filter(o=>o&&o.id);
     const merged=[];
-    /* Серверные версии — основа. Локальная версия побеждает только при более позднем savedAt. */
     for(const id of Object.keys(sMap)){
       const so=sMap[id],lo=local.find(x=>x.id===id),deletedAt=delMap[id]||0;
       if(deletedAt>=(Number(so.savedAt)||0))continue;
@@ -740,7 +697,6 @@ async function syncDown(silent){
         else merged.push(candidate);
       }else merged.push(Object.assign({},so,{synced:true}));
     }
-    /* Новые локальные заказы автоматически отправляются в Google. */
     for(const lo of local){
       if(sMap[lo.id])continue;
       if((delMap[lo.id]||0)>=(Number(lo.savedAt)||0))continue;
@@ -751,14 +707,12 @@ async function syncDown(silent){
         if(ok&&refreshed)merged.push(refreshed);else merged.push(candidate);
       }
     }
-    /* Учитываем изменения, которые пользователь мог сохранить, пока шла синхронизация. */
     const unique={};merged.forEach(o=>{if(o&&o.id)unique[o.id]=o;});
     loadOrders().forEach(o=>{
       if(!o||!o.id)return;
       const current=unique[o.id];
       if(!current||(Number(o.savedAt)||0)>=(Number(current.savedAt)||0))unique[o.id]=o;
     });
-    /* Повторно применяем очередь удалений, включая удаления во время запроса. */
     normalizeDeleteQueue().forEach(x=>{
       const current=unique[x.id];
       if(current&&(Number(x.deletedAt)||0)>=(Number(current.savedAt)||0))delete unique[x.id];
@@ -778,7 +732,6 @@ async function syncDown(silent){
     return false;
   }finally{syncInProgress=false;}
 }
-/* Отправка заказа с уведомлением. При конфликте принимаем версию с сервера, если она новее. */
 function syncPush(orderObj){
   cloudPost({action:'saveOrder',order:orderObj}).then(res=>{
     if(!res||!res.ok)throw new Error(res&&res.error||'ошибка записи');
@@ -801,18 +754,9 @@ function syncPush(orderObj){
     flash('База недоступна — заказ сохранён только на этом устройстве');
   });
 }
-/* Повторяем синхронизацию при восстановлении сети и периодически, пока приложение открыто. */
 window.addEventListener('online',()=>{if(getToken())syncDown(true);});
 
 /* ============ расчёт комплектующих (внутри — метры) ============ */
-/* Формулы готового изделия:
-   UNI классика:  Ш − 1,5 см × В + 10 см, зазоры 2 см по ширине, 2 см между рядами,
-                  по 2 см от кромок рулона слева и справа;
-   UNI II:        Ш − 1,5 см × В + 10 см, те же зазоры, что у классики;
-   зебры:         Ш − 1,5 см, заготовка В × 2 + 20 см, зазоры 10 см между деталями
-                  по ширине и 10 см между рядами по высоте;
-   Отвес:         полотно В + 0,5 см, по ширине — по замеру,
-                  зазоры 2 см между изделиями по ширине и по высоте. */
 function computeParts(it){
   const W=it.w,H=it.h,t=it.type;
   const parts=[];let fabW,fabL,zebra=false,gapW=0,gapH=0;
@@ -844,8 +788,6 @@ function computeParts(it){
     parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
     fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0.10;
   }else if(t==='otves'){
-    /* Отвес: полотно В + 0,5 см, по ширине — по замеру.
-       Из комплектующих — только два отвеса длиной с ширину ткани. */
     fabW=W;fabL=H+0.005;gapW=0.02;gapH=0.02;
     parts.push({name:'Отвес',len:fabW,qty:2});
   }
@@ -884,10 +826,192 @@ function markInvalid(){
 }
 
 /* ============ расчёт и раскладка ============ */
-/* Боковые зазоры: по 2 см с левой и правой стороны рулона (SIDE),
-   между соседними деталями в ряду — зазор типа изделия (gapW),
-   между рядами по высоте — зазор типа изделия (gapH). */
+/* Рез всегда насквозь по всей ширине рулона (по прижимной линейке):
+   деталь лежит шириной поперёк, ряды идут сверху вниз.
+   Если у ткани флажок «без рисунка», деталь можно класть повёрнутой на 90°.
+   Итоговую раскладку даёт ТОЧНЫЙ перебор всех разбиений на ряды и ориентаций;
+   для очень больших заказов — автоматический откат на эвристики.
+   При равной длине побеждает раскладка без поворота. */
 const SIDE_GAP=0.02;
+function rowUsed(pieces){
+  let sum=0,g=0;
+  pieces.forEach(q=>{sum+=q.w;if(q.gapW>g)g=q.gapW;});
+  return sum+Math.max(0,pieces.length-1)*g;
+}
+/* эвристическая укладка (запасной путь для огромных заказов).
+   rotMode: 'off' — поворот запрещён,
+            'minlen' — новый ряд в ориентации с меньшей длиной,
+            'minwid' — новый ряд в ориентации с меньшей шириной. */
+function packOrient(pieces,fabricW,SIDE,rotMode){
+  const usable=fabricW-2*SIDE;
+  const rows=[],dropped=[];
+  const sorted=pieces.slice().sort((a,b)=>b.l-a.l);
+  sorted.forEach(p=>{
+    const orients=[{num:p.num,w:p.w,l:p.l,gapW:p.gapW,gapH:p.gapH,rotated:false}];
+    if(p.rot&&rotMode!=='off')orients.push({num:p.num,w:p.l,l:p.w,gapW:p.gapW,gapH:p.gapH,rotated:true});
+    let best=null;
+    for(const o of orients){
+      if(o.w>usable+1e-9)continue;
+      for(const r of rows){
+        const cand=rowUsed(r.pieces.concat([o]));
+        if(cand<=usable+1e-9){
+          const free=usable-cand;
+          if(!best||free<best.free)best={row:r,orient:o,free};
+        }
+      }
+    }
+    if(best){
+      best.row.pieces.push(best.orient);
+    }else{
+      const fits=orients.filter(o=>o.w<=usable+1e-9);
+      if(!fits.length){dropped.push(p);return;}
+      if(rotMode==='minlen')fits.sort((a,b)=>a.l-b.l);
+      else fits.sort((a,b)=>a.w-b.w);
+      rows.push({pieces:[fits[0]]});
+    }
+  });
+  return finishPack(rows,usable);
+}
+/* доводка рядов до формата карты кроя */
+function finishPack(rows,usable){
+  let total=0;
+  rows.forEach((r,i)=>{
+    r.len=Math.max.apply(null,r.pieces.map(p=>p.l));
+    r.gap=Math.max.apply(null,r.pieces.map(p=>p.gapW));
+    r.left=usable-rowUsed(r.pieces);
+    total+=r.len;
+    if(i<rows.length-1){
+      r.gapAfter=Math.max(
+        Math.max.apply(null,r.pieces.map(p=>p.gapH||0)),
+        Math.max.apply(null,rows[i+1].pieces.map(p=>p.gapH||0))
+      );
+      total+=r.gapAfter;
+    }else r.gapAfter=0;
+  });
+  return{rows:rows,total:total,dropped:[]};
+}
+/* ============ ТОЧНЫЙ перебор раскладки ============ */
+/* Перебирает все разбиения деталей на ряды и все ориентации.
+   Отсечения: старт с верхней границей от лучшей эвристики (ищем только строго
+   лучше неё), отсечение по уже набранной длине ряда, запоминание состояний
+   (одинаковые по геометрии детали взаимозаменяемы — перебор по геометрии,
+   номера возвращаются в конце). Лимиты по узлам и времени: при превышении
+   возвращается лучшее найденное решение или null — тогда остаётся эвристика. */
+function packExact(pieces,fabricW,SIDE,startTotal){
+  const usable=fabricW-2*SIDE;
+  const NODE_LIMIT=250000,TIME_LIMIT=1200;
+  const t0=Date.now();
+  let aborted=false,nodes=0,best=null,bestTotal=startTotal;
+  const memo=new Set();
+
+  const keyOf=p=>Math.round(p.w*1000)+'|'+Math.round(p.l*1000)+'|'+Math.round(p.gapW*1000)+'|'+Math.round(p.gapH*1000)+'|'+(p.rot?1:0);
+  const gmap=new Map();
+  pieces.forEach(p=>{
+    const k=keyOf(p);
+    if(!gmap.has(k))gmap.set(k,{key:k,proto:p,nums:[]});
+    gmap.get(k).nums.push(p.num);
+  });
+  const groups=Array.from(gmap.values());
+  /* в перебор идут КОПИИ прототипов с уже проставленным gkey */
+  const flat=[];
+  groups.forEach(g=>{
+    for(let i=0;i<g.nums.length;i++)
+      flat.push({gkey:g.key,w:g.proto.w,l:g.proto.l,gapW:g.proto.gapW,gapH:g.proto.gapH,rot:g.proto.rot});
+  });
+  flat.sort((x,y)=>{
+    const ma=Math.max(x.l,x.w),mb=Math.max(y.l,y.w);
+    if(ma!==mb)return ma>mb?-1:1;
+    return y.w-x.w;
+  });
+  const rowLen=row=>{let m=0;row.pieces.forEach(p=>{if(p.l>m)m=p.l;});return m;};
+  const rowGapH=row=>{let m=0;row.pieces.forEach(p=>{if(p.gapH>m)m=p.gapH;});return m;};
+  const rowSig=row=>row.pieces.map(p=>p.gkey+(p.rotated?'R':'N')).sort().join(',');
+
+  function rec(i,rows){
+    if(aborted)return;
+    if(++nodes>NODE_LIMIT){aborted=true;return;}
+    if(nodes%1024===0&&Date.now()-t0>TIME_LIMIT){aborted=true;return;}
+    if(i>=flat.length){
+      let total=0;
+      for(let r=0;r<rows.length;r++){
+        total+=rowLen(rows[r]);
+        if(r<rows.length-1)total+=Math.max(rowGapH(rows[r]),rowGapH(rows[r+1]));
+      }
+      if(total<bestTotal-1e-9){
+        best={total:total,
+          rows:rows.map(r=>({pieces:r.pieces.map(p=>({gkey:p.gkey,w:p.w,l:p.l,gapW:p.gapW,gapH:p.gapH,rotated:p.rotated}))}))};
+        bestTotal=total;
+      }
+      return;
+    }
+    const key=i+'#'+rows.map(rowSig).sort().join(';');
+    if(memo.has(key))return;
+    const p=flat[i];
+    const cur=rows.reduce((s,r)=>s+rowLen(r),0);
+    if(cur>bestTotal-1e-9){memo.add(key);return;}
+    const orients=[{w:p.w,l:p.l,rotated:false}];
+    if(p.rot)orients.push({w:p.l,l:p.w,rotated:true});
+    for(let oi=0;oi<orients.length;oi++){
+      const o=orients[oi];
+      if(o.w>usable+1e-9)continue;
+      const piece={gkey:p.gkey,gapW:p.gapW,gapH:p.gapH,w:o.w,l:o.l,rotated:o.rotated};
+      for(let r=0;r<rows.length;r++){
+        const saved=rows[r].pieces;
+        const test=saved.concat([piece]);
+        if(rowUsed(test)<=usable+1e-9){
+          rows[r].pieces=test;
+          rec(i+1,rows);
+          rows[r].pieces=saved;
+          if(aborted)return;
+        }
+      }
+      rows.push({pieces:[piece]});
+      rec(i+1,rows);
+      rows.pop();
+      if(aborted)return;
+    }
+    memo.add(key);
+  }
+
+  rec(0,[]);
+  if(!best)return null;
+
+  /* возвращаем деталям номера: одинаковые по геометрии взаимозаменяемы */
+  const pool=new Map();
+  groups.forEach(g=>pool.set(g.key,g.nums.slice()));
+  const rowsOut=best.rows.map(r=>({
+    pieces:r.pieces.map(p=>{
+      const nums=pool.get(p.gkey);
+      return{num:nums.shift(),w:p.w,l:p.l,gapW:p.gapW,gapH:p.gapH,rotated:p.rotated};
+    })
+  }));
+  return finishPack(rowsOut,usable);
+}
+/* выбор раскладки: лучшая из эвристик как верхняя граница, затем точный
+   перебор, который ищет только строго лучшее; при сбое — эвристики. */
+const EXACT_MAX_PIECES=26,EXACT_MAX_GROUPS=10;
+function packBest(pieces,fabricW,SIDE){
+  const off=packOrient(pieces,fabricW,SIDE,'off');
+  if(!pieces.some(p=>p.rot))return off;
+  const a=packOrient(pieces,fabricW,SIDE,'minlen');
+  const b=packOrient(pieces,fabricW,SIDE,'minwid');
+  const cands=[off,a,b];
+  cands.sort((x,y)=>{
+    if(Math.abs(x.total-y.total)>1e-9)return x.total-y.total;
+    const rx=x.rows.reduce((s,r)=>s+r.pieces.filter(p=>p.rotated).length,0);
+    const ry=y.rows.reduce((s,r)=>s+r.pieces.filter(p=>p.rotated).length,0);
+    return rx-ry;
+  });
+  const heuristic=cands[0];
+  const gset=new Set(pieces.map(p=>Math.round(p.w*1000)+'|'+Math.round(p.l*1000)+'|'+Math.round(p.gapW*1000)+'|'+Math.round(p.gapH*1000)));
+  if(pieces.length<=EXACT_MAX_PIECES&&gset.size<=EXACT_MAX_GROUPS){
+    let exact=null;
+    try{exact=packExact(pieces,fabricW,SIDE,heuristic.total);}
+    catch(e){exact=null;}
+    if(exact)return exact; /* строго лучше эвристик */
+  }
+  return heuristic;
+}
 function calculate(){
   clearInvalid();
   const errs=validate();
@@ -902,53 +1026,18 @@ function calculate(){
   state.items.forEach((it,i)=>{
     const c=computeParts(it);
     if(!groups.has(it.fabricId))groups.set(it.fabricId,{fabric:state.fabrics.find(f=>f.id===it.fabricId),pieces:[]});
-    groups.get(it.fabricId).pieces.push({num:i+1,w:c.fabric.w,l:c.fabric.l,zebra:c.zebra,gapW:c.gapW,gapH:c.gapH});
+    const g=groups.get(it.fabricId);
+    g.pieces.push({num:i+1,w:c.fabric.w,l:c.fabric.l,zebra:c.zebra,gapW:c.gapW,gapH:c.gapH,rot:!!(g.fabric&&g.fabric.rot)});
   });
   const rolls=[];
   groups.forEach(g=>{
-    const SIDE=SIDE_GAP,W=g.fabric.width,fit=[],over=[];
-    /* боковые зазоры: по 2 см с левой и правой стороны рулона */
-    g.pieces.forEach(p=>(p.w<=W-2*SIDE+1e-9?fit:over).push(p));
-    fit.sort((a,b)=>b.l-a.l);
-    const rows=[];
-    /* Зазор между соседними деталями в ряду — максимальный из зазоров деталей ряда
-       (у зебры 10 см, у классики 2 см, у отвеса 2 см). */
-    function rowGapW(pieces){
-      let g=0;
-      pieces.forEach(q=>{if(q.gapW>g)g=q.gapW;});
-      return g;
-    }
-    function rowUsed(pieces){
-      return pieces.reduce((sum,q)=>sum+q.w,0)+Math.max(0,pieces.length-1)*rowGapW(pieces);
-    }
-    fit.forEach(p=>{
-      let best=null;
-      for(const r of rows){
-        const candidate=r.pieces.concat([p]);
-        const used=rowUsed(candidate),free=W-used;
-        if(used<=W-2*SIDE+1e-9&&(!best||free<best.free))best={r,free};
-      }
-      if(best)best.r.pieces.push(p);else rows.push({pieces:[p]});
-    });
-    rows.forEach(r=>{
-      r.len=Math.max.apply(null,r.pieces.map(p=>p.l));
-      r.gap=rowGapW(r.pieces);
-      r.left=W-rowUsed(r.pieces)-2*SIDE;
-    });
-    /* межстрочный зазор по высоте — максимум из зазоров смежных рядов;
-       хранится у верхнего ряда как gapAfter — зазор ПОД этим рядом */
-    let total=0;
-    rows.forEach((r,i)=>{
-      total+=r.len;
-      if(i<rows.length-1){
-        r.gapAfter=Math.max(
-          Math.max.apply(null,r.pieces.map(p=>p.gapH||0)),
-          Math.max.apply(null,rows[i+1].pieces.map(p=>p.gapH||0))
-        );
-        total+=r.gapAfter;
-      }else r.gapAfter=0;
-    });
-    rolls.push({fabric:g.fabric,width:W,rows,total,over,side:SIDE});
+    const SIDE=SIDE_GAP,W=g.fabric.width;
+    const fit=[],over=[];
+    g.pieces.forEach(p=>((p.w<=W-2*SIDE+1e-9||(p.rot&&p.l<=W-2*SIDE+1e-9))?fit:over).push(p));
+    const packed=packBest(fit,W,SIDE);
+    const hasRot=packed.rows.some(r=>r.pieces.some(p=>p.rotated));
+    const rotPossible=fit.some(p=>p.rot);
+    rolls.push({fabric:g.fabric,width:W,rows:packed.rows,total:packed.total,over,side:SIDE,hasRot,rotChecked:rotPossible});
   });
   renderPrintArea(rolls);
   msgBox.innerHTML='<div class="ok">Расчёт выполнен. Ниже — карта кроя (лист 1) и спецификация (лист 2). Кнопка «Скачать PDF» сохраняет оба листа.</div>';
@@ -960,7 +1049,8 @@ function calculate(){
 /* ============ SVG-карта кроя: раскатка сверху вниз.
    Ширина рулона — по горизонтали (подпись над картой),
    длина — вниз, линейка слева; детали каждого ряда — от правого края,
-   остаток ряда — штрихованная полоса слева ============ */
+   остаток ряда — штрихованная полоса слева.
+   Повёрнутые детали помечаются значком «↻». ============ */
 function rollSVG(roll,ri){
   const W=roll.width,total=roll.total,SIDE=roll.side||SIDE_GAP;
   const s=Math.min(760/total,340/W);
@@ -969,7 +1059,6 @@ function rollSVG(roll,ri){
   let el='<rect x="0" y="0" width="'+sw+'" height="'+sh+'" fill="#ffffff" stroke="#333" stroke-width="1.2"/>';
   let y=0;
   roll.rows.forEach((row,rIdx)=>{
-    /* остаток по ширине — слева от деталей ряда */
     if(row.left>1e-9){
       el+='<rect x="0" y="'+y+'" width="'+(row.left*s)+'" height="'+(row.len*s)+'" fill="url(#h'+ri+')" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
       if(row.left*s>=16&&row.len*s>=40){
@@ -977,24 +1066,23 @@ function rollSVG(roll,ri){
         el+='<text x="'+rx+'" y="'+ry+'" font-size="9" text-anchor="middle" fill="#777" transform="rotate(-90 '+rx+' '+ry+')">остаток '+fmtCm(row.left)+' см</text>';
       }
     }
-    /* детали ряда — от правого края, с отступом 2 см от кромки */
     let x=sw-SIDE*s;
     row.pieces.forEach((p,pIdx)=>{
       const pw=p.w*s,ph=p.l*s;
       x-=pw;
       el+='<rect x="'+x+'" y="'+y+'" width="'+pw+'" height="'+ph+'" fill="'+cols[p.num%cols.length]+'" stroke="#2b2b2b" stroke-width="1"/>';
       const cx=x+pw/2;
+      const mark=p.rotated?' ↻':'';
       if(pw>=24){
-        el+='<text x="'+cx+'" y="'+(y+14)+'" font-size="11" text-anchor="middle" fill="#111">№'+p.num+'</text>';
+        el+='<text x="'+cx+'" y="'+(y+14)+'" font-size="11" text-anchor="middle" fill="#111">№'+p.num+mark+'</text>';
         if(ph>pw+20){
-          /* подпись размеров вертикально, как на узких деталях */
           const cy=y+14+(ph-14)/2;
           el+='<text x="'+cx+'" y="'+cy+'" font-size="10" text-anchor="middle" fill="#333" transform="rotate(-90 '+cx+' '+cy+')">'+fmtCm(p.w)+' × '+fmtCm(p.l)+'</text>';
         }else{
           el+='<text x="'+cx+'" y="'+(y+26)+'" font-size="10" text-anchor="middle" fill="#333">'+fmtCm(p.w)+' × '+fmtCm(p.l)+'</text>';
         }
       }else if(ph>=12){
-        el+='<text x="'+cx+'" y="'+(y+ph/2+3)+'" font-size="9" text-anchor="middle" fill="#111">№'+p.num+'</text>';
+        el+='<text x="'+cx+'" y="'+(y+ph/2+3)+'" font-size="9" text-anchor="middle" fill="#111">№'+p.num+(p.rotated?'↻':'')+'</text>';
       }
       if(pIdx<row.pieces.length-1&&row.gap>0){
         const gapPx=row.gap*s;
@@ -1003,24 +1091,20 @@ function rollSVG(roll,ri){
         if(gapPx>=22)el+='<text x="'+(x+gapPx/2)+'" y="'+(y+row.len*s/2)+'" font-size="8" text-anchor="middle" fill="#8a5b16" transform="rotate(-90 '+(x+gapPx/2)+' '+(y+row.len*s/2)+')">'+fmt(row.gap*100)+' см</text>';
       }
     });
-    /* боковой зазор 2 см у левой кромки (правый учтён отступом деталей) */
     x-=SIDE*s;
     el+='<rect x="'+x+'" y="'+y+'" width="'+(SIDE*s)+'" height="'+(row.len*s)+'" fill="#fff7e6" stroke="#c58b32" stroke-width="0.8" stroke-dasharray="3 2"/>';
-    /* межстрочный зазор по высоте между рядами */
     if(rIdx<roll.rows.length-1){
       if(row.gapAfter>0)el+='<rect x="0" y="'+(y+row.len*s)+'" width="'+sw+'" height="'+(row.gapAfter*s)+'" fill="#fff7e6" stroke="#c58b32" stroke-width="0.8" stroke-dasharray="3 2"/>';
       else el+='<line x1="0" y1="'+(y+row.len*s)+'" x2="'+sw+'" y2="'+(y+row.len*s)+'" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
     }
     y+=row.len*s+(rIdx<roll.rows.length-1?row.gapAfter*s:0);
   });
-  /* линейка длины — слева, вертикальная, в сантиметрах */
   let ticks='';
   for(let t=0;t<=total+1e-9;t+=0.5){
     const ty=t*s;
     ticks+='<line x1="-4" y1="'+ty+'" x2="0" y2="'+ty+'" stroke="#666" stroke-width="0.6"/>';
     if(Math.abs(t-Math.round(t))<1e-9)ticks+='<text x="-6" y="'+(ty+3)+'" font-size="8" text-anchor="end" fill="#666">'+fmt(t*100)+'</text>';
   }
-  /* подпись ширины рулона — над картой */
   const wlab='<text x="'+(sw/2)+'" y="-6" font-size="10" text-anchor="middle" fill="#555">ширина рулона '+fmtCm(W)+' см</text>';
   return '<svg viewBox="-34 -16 '+(sw+40)+' '+(sh+22)+'" style="width:100%;height:auto;display:block">'
     +'<defs><pattern id="h'+ri+'" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f5f5f5"/><line x1="0" y1="0" x2="0" y2="6" stroke="#d0d0d0" stroke-width="1"/></pattern></defs>'
@@ -1040,9 +1124,11 @@ function renderPrintArea(rolls){
     const cnt=r.rows.reduce((s,row)=>s+row.pieces.length,0);
     p1+='<div class="roll-block">';
     p1+='<div class="roll-title prn-hide">Рулон: '+esc(r.fabric.name||'Ткань')+' — ширина рулона '+fmtCm(r.width)+' см · деталей в раскладке: '+cnt+'</div>';
+    if(r.hasRot)p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">↻ — деталь уложена повёрнутой на 90° (ткань без рисунка)</div>';
+    else if(r.rotChecked)p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">Поворот проверен: прямая раскладка выгоднее.</div>';
     p1+='<div class="big-total prn-hide">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(r.total)+' см</b></div>';
     if(r.over.length){
-      p1+='<div class="print-err">Не помещаются по полезной ширине рулона (рулон '+fmtCm(r.width)+' см минус по 2 см с каждой стороны = '+fmtCm(r.width-0.04)+' см): '
+      p1+='<div class="print-err">Не помещаются по полезной ширине рулона (рулон '+fmtCm(r.width)+' см минус по 2 см с каждой стороны = '+fmtCm(r.width-0.04)+' см; проверено и с поворотом, где он разрешён): '
         +r.over.map(o=>'№'+o.num+' — заготовка '+fmtCm(o.w)+' × '+fmtCm(o.l)+' см').join('; ')
         +'. Эти изделия в раскладку не включены и в итог не вошли — увеличьте ширину рулона в списке тканей.</div>';
     }
@@ -1110,16 +1196,21 @@ function renderFabrics(){
     div.innerHTML='<div class="row" style="align-items:flex-end">'
       +'<div style="flex:2"><label>Название ткани</label><input type="text" data-f="'+idx+'" data-k="name" value="'+esc(f.name)+'" placeholder="Например, Зебра серая"></div>'
       +'<div style="flex:1"><label>Ширина рулона, см</label><input type="text" inputmode="decimal" list="stdWidths" data-f="'+idx+'" data-k="width" value="'+wv+'" placeholder="280"></div>'
+      +'<div style="flex:1.4"><label>Без рисунка</label><span class="chk"><input type="checkbox" data-f="'+idx+'" data-k="rot"'+(f.rot?' checked':'')+'> можно поворачивать детали</span></div>'
       +'<div style="flex:0;min-width:auto"><label>&nbsp;</label><button class="btn danger small icon-del" data-del-f="'+f.id+'" title="Удалить" aria-label="Удалить ткань">'+TRASH_SVG+'</button></div>'
       +'</div>';
     c.appendChild(div);
   });
   c.querySelectorAll('input[data-f]').forEach(inp=>{
-    inp.addEventListener('input',()=>{
+    const handler=()=>{
       const f=state.fabrics[+inp.dataset.f],k=inp.dataset.k;
-      f[k]=(k==='width')?parseNum(inp.value)/100:inp.value;
+      if(k==='rot')f.rot=inp.checked;
+      else if(k==='width')f.width=parseNum(inp.value)/100;
+      else f[k]=inp.value;
       saveDraft();
-    });
+    };
+    inp.addEventListener('input',handler);
+    if(inp.type==='checkbox')inp.addEventListener('change',handler);
   });
   c.querySelectorAll('[data-del-f]').forEach(b=>b.addEventListener('click',()=>{
     const id=b.dataset.delF,f=state.fabrics.find(x=>x.id===id);
@@ -1161,7 +1252,7 @@ function renderItems(){
     el.addEventListener(ev,()=>{
       it[k]=(k==='w'||k==='h')?parseNum(el.value)/100:el.value;
       saveDraft();
-      if(k==='type')renderItems(); /* перерисовать: у отвесов нет цепи */
+      if(k==='type')renderItems();
     });
   });
   c.querySelectorAll('[data-del-i]').forEach(b=>b.addEventListener('click',()=>{
@@ -1187,7 +1278,6 @@ function renderOrdersList(){
   const searchEl=document.getElementById('ordersSearch');
   const query=searchEl?searchEl.value.trim().toLowerCase():'';
   if(query){
-    /* каждое слово запроса должно найтись в строке: имя, автор, дата, типы изделий */
     list=list.filter(o=>{
       const hay=[
         o.name||'', o.createdBy||'', fmtDate(o.date),
@@ -1242,12 +1332,9 @@ function renderOrdersList(){
   c.querySelectorAll('[data-del-o]').forEach(b=>b.addEventListener('click',()=>{
     const id=b.dataset.delO,o=loadOrders().find(x=>x.id===id);
     if(confirm('Удалить заказ «'+(o?o.name:'')+'»? Восстановить будет нельзя.')){
-      /* убираем локально сразу */
       localStorage.setItem(LS_ORD,JSON.stringify(loadOrders().filter(x=>x.id!==id)));
       if(state.orderId===id)state.orderId=null;
       renderOrdersList();saveDraft();flash('Заказ удалён');
-      /* ставим в очередь удалений и пробуем удалить на сервере;
-         если сейчас нет сети — повторится при следующей проверке базы */
       const pd=normalizeDeleteQueue();
       const deletedAt=Date.now();
       const old=pd.find(x=>x.id===id);
@@ -1262,7 +1349,6 @@ function renderOrdersList(){
 function renderReport(){
   const c=document.getElementById('reportBody');
   if(!c)return;
-  /* в отчёт: только установленные и ещё не оплаченные */
   const list=loadOrders().filter(o=>o.status&&o.status.installed&&!o.status.paid);
   if(!list.length){c.innerHTML='<div class="muted">Нечего показывать: нет установленных неоплаченных заказов.</div>';return;}
   let grand=0,html='';
@@ -1296,9 +1382,7 @@ function renderVisitsLog(){
     const d=new Date(v.start);
     const ym=d.getFullYear()+'-'+p2(d.getMonth()+1);
     if(mode==='all')return true;
-    /* текущий день: с 00:00 сегодняшнего утра */
     if(mode==='day')return v.start>=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
-    /* текущая неделя: с 00:00 понедельника */
     if(mode==='week'){
       const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate());
       mon.setDate(mon.getDate()-((mon.getDay()+6)%7));
@@ -1308,7 +1392,6 @@ function renderVisitsLog(){
     const pm=new Date(now.getFullYear(),now.getMonth()-1,1);
     return ym===pm.getFullYear()+'-'+p2(pm.getMonth()+1);
   };
-  /* сводим серверные и локальные записи (дубликаты — по паре пользователь+время входа) */
   const seen={},list=[];
   loadVisits().concat(curVisit?[curVisit]:[]).forEach(v=>{
     const k=v.user+'|'+v.start;
@@ -1358,9 +1441,7 @@ function renderYearReport(){
   const body=document.getElementById('yearBody');
   const sel=document.getElementById('yearSelect');
   if(!body||!sel)return;
-  /* берём все установленные заказы — оплаченные и ещё нет */
   const all=loadOrders().filter(o=>o.status&&o.status.installed);
-  /* список годов, которые встречаются в заказах */
   const years=[];
   all.forEach(o=>{const y=String(o.date||todayStr()).slice(0,4);if(/^\d{4}$/.test(y)&&years.indexOf(y)<0)years.push(y);});
   years.sort().reverse();
@@ -1371,7 +1452,6 @@ function renderYearReport(){
   }
   if(years.indexOf(sel.value)<0)sel.value=years[0];
   sel.innerHTML=years.map(y=>'<option value="'+y+'"'+(y===sel.value?' selected':'')+'>'+y+'</option>').join('');
-  /* раскладываем по месяцам */
   const byM={};
   all.forEach(o=>{
     const ds=String(o.date||todayStr());
@@ -1449,7 +1529,6 @@ function newOrder(){
   renderFabrics();renderItems();saveDraft();flash('Новый заказ создан');
 }
 
-/* ============ скачивание PDF ============ */
 function loadScript(src){
   return new Promise((resolve,reject)=>{
     const s=document.createElement('script');
@@ -1473,12 +1552,10 @@ async function downloadPDF(){
     flash('Для экспорта в PDF нужен интернет. Проверьте соединение и попробуйте ещё раз');
     return;
   }
-  /* на время снятия снимка прячем строки, скрытые при печати, и убираем рамки листов */
   const hidden=Array.prototype.slice.call(pa.querySelectorAll('.prn-hide'));
   hidden.forEach(e=>{e.style.display='none';});
   const saved=sheets.map(s=>({b:s.style.border,p:s.style.padding,m:s.style.margin,sh:s.style.boxShadow,r:s.style.borderRadius}));
   sheets.forEach(s=>{s.style.border='none';s.style.padding='0';s.style.margin='0';s.style.boxShadow='none';s.style.borderRadius='0';});
-  /* на время экспорта включаем светлую тему, как на печати */
   const prevTheme=currentTheme();
   applyTheme('light');
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -1511,7 +1588,6 @@ async function downloadPDF(){
 
 /* ============ инициализация ============ */
 function init(){
-  /* тема: восстановить выбор или оставить светлую */
   let theme='light';
   try{theme=localStorage.getItem(LS_THEME)==='dark'?'dark':'light';}catch(e){}
   applyTheme(theme);
@@ -1529,7 +1605,7 @@ function init(){
   document.getElementById('orderDate').value=state.date||todayStr();
   document.getElementById('orderName').addEventListener('input',e=>{state.name=e.target.value;saveDraft();});
   document.getElementById('orderDate').addEventListener('change',e=>{state.date=e.target.value;saveDraft();});
-  document.getElementById('btnAddFabric').addEventListener('click',()=>{state.fabrics.push({id:uid(),name:'',width:NaN});renderFabrics();renderItems();saveDraft();});
+  document.getElementById('btnAddFabric').addEventListener('click',()=>{state.fabrics.push({id:uid(),name:'',width:NaN,rot:false});renderFabrics();renderItems();saveDraft();});
   document.getElementById('btnAddItem').addEventListener('click',()=>{
     const prev=state.items[state.items.length-1]||{};
     state.items.push({id:uid(),type:prev.type||'',w:NaN,h:NaN,fabricId:prev.fabricId||'',chain:''});
@@ -1566,14 +1642,13 @@ function init(){
   document.getElementById('btnLog').addEventListener('click',()=>{
     const showing=!document.getElementById('secLog').hidden;
     showTab(showing?'none':'log');
-    if(!showing){TABS.log=['secLog'];renderVisitsLog();}
+    if(!showing)renderVisitsLog();
   });
   const lpSel=document.getElementById('logPeriod');
   if(lpSel){
     lpSel.value=getLogPeriod();
     lpSel.addEventListener('change',renderVisitsLog);
   }
-  /* принудительная проверка базы по кнопке */
   document.getElementById('btnCloudRefresh').addEventListener('click',()=>{
     const btn=document.getElementById('btnCloudRefresh');
     if(btn.classList.contains('spinning'))return;
@@ -1589,7 +1664,7 @@ function init(){
   renderPrintArea(null);
   document.getElementById('printArea').hidden=true;
 
-    /* --- вход по логину и паролю --- */
+  /* --- вход по логину и паролю --- */
   const li=document.getElementById('loginUser'),lp=document.getElementById('loginPass');
   function tryLogin(){
     const msg=document.getElementById('loginMsg');
@@ -1601,7 +1676,7 @@ function init(){
         setToken(res.token);setUserName(loggedUser);
         updateLoginBadge();li.value='';lp.value='';showLogin(false);
         flash('Вход выполнен: '+loggedUser);
-		startSession();syncVisits();
+        startSession();syncVisits();
         syncDown(true);
       }else{
         msg.textContent='Неверный логин или пароль';msg.hidden=false;
@@ -1625,3 +1700,4 @@ init();
 </script>
 </body>
 </html>
+
