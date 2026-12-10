@@ -365,7 +365,7 @@
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='3.6';
+const APP_VERSION='3.7';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -462,14 +462,16 @@ function showLogin(show){
 }
 
 /* ============ индикатор состояния базы ============ */
-function setCloudStatus(mode,text){
+/* бейдж показывает только количество заказов в базе; подробности — в подсказке при наведении */
+let lastBaseCount=null;
+function setCloudStatus(mode,count,text){
   const b=document.getElementById('cloudBadge'),t=document.getElementById('cloudText');
   if(!b||!t)return;
   b.classList.remove('st-ok','st-fail');
   if(mode==='ok')b.classList.add('st-ok');
   if(mode==='fail')b.classList.add('st-fail');
-  t.textContent=text;
-  b.title=text;
+  t.textContent=(count==null?'—':String(count));
+  b.title=text||('Заказов в базе: '+(count==null?'—':count));
 }
 
 /* ============ показ/скрытие рабочей области ============ */
@@ -546,7 +548,7 @@ function pushOrderSilent(o){
   }).catch(()=>false);
 }
 function syncDown(silent){
-  setCloudStatus('','проверяю базу…');
+  setCloudStatus('',lastBaseCount,'проверяю базу…');
   return cloudGet().then(d=>{
     const server=d.orders||[];
     const sMap={};server.forEach(o=>{if(o&&o.id){o.synced=true;sMap[o.id]=o;}});
@@ -578,11 +580,12 @@ function syncDown(silent){
     /* в индикаторе показываем только количество заказов в базе */
     const inBase=merged.filter(o=>o.synced).length;
     const pend=merged.filter(o=>!o.synced).length;
-    setCloudStatus('ok','база на связи · в базе: '+inBase+(pend?' · не в базе: '+pend:''));
+    lastBaseCount=inBase;
+    setCloudStatus('ok',inBase,'база на связи · в базе: '+inBase+(pend?' · не в базе: '+pend:''));
     if(!silent)flash('Синхронизировано с общей базой: в базе '+inBase+(pend?', не в базе: '+pend:''));
     return true;
   }).catch(e=>{
-    if(e.message!=='требуется вход')setCloudStatus('fail','база недоступна ('+e.message+') — работаем локально');
+    if(e.message!=='требуется вход')setCloudStatus('fail',lastBaseCount,'база недоступна ('+e.message+') — работаем локально');
     if(!silent)flash('Не удалось связаться с базой: '+e.message);
     return false;
   });
@@ -595,14 +598,15 @@ function syncPush(orderObj){
       const list=loadOrders(),i=list.findIndex(x=>x.id===orderObj.id);
       if(i>=0){list[i]=orderObj;localStorage.setItem(LS_ORD,JSON.stringify(list));}
       renderOrdersList();saveDraft();
-      setCloudStatus('ok','база на связи · сохранено: '+(orderObj.name||'заказ'));
+      lastBaseCount=loadOrders().filter(o=>o.synced).length;
+      setCloudStatus('ok',lastBaseCount,'сохранено в базу: '+(orderObj.name||'заказ'));
       flash('Сохранено в общую базу: '+(orderObj.name||'заказ'));
     }else throw new Error(res&&res.error||'ошибка записи');
   }).catch(()=>{
     orderObj.synced=false;
     const list=loadOrders(),i=list.findIndex(x=>x.id===orderObj.id);
     if(i>=0){list[i]=orderObj;localStorage.setItem(LS_ORD,JSON.stringify(list));}
-    setCloudStatus('fail','база недоступна — заказ сохранён только локально');
+    setCloudStatus('fail',lastBaseCount,'база недоступна — заказ сохранён только локально');
     flash('База недоступна — заказ сохранён только на этом устройстве');
   });
 }
