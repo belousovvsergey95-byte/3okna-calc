@@ -331,7 +331,7 @@
     <h2>Отчёт по оплате</h2>
     <div id="reportBody"></div>
   </section>
-  
+
   <section class="card" id="secLog" hidden>
     <h2>Журнал входов</h2>
     <div class="row" style="margin-bottom:10px">
@@ -348,7 +348,7 @@
     </div>
     <div id="logBody"></div>
   </section>
-  
+
   <section class="card" id="secYear" hidden>
     <h2>Годовой отчёт</h2>
     <div class="row" style="margin-bottom:10px">
@@ -402,7 +402,7 @@
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='5.2';
+const APP_VERSION='5.4';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -781,15 +781,22 @@ function syncPush(orderObj){
 window.addEventListener('online',()=>{if(getToken())syncDown(true);});
 
 /* ============ расчёт комплектующих (внутри — метры) ============ */
+/* Формулы готового изделия:
+   UNI классика:  Ш − 1,5 см × В + 10 см, зазоры 2 см по ширине, 2 см между рядами,
+                  по 2 см от кромок рулона слева и справа;
+   UNI II:        Ш − 0,5 см × В + 15 см;
+   зебры:         Ш − 1,5 см, заготовка В × 2 + 20 см, зазор 10 см между деталями по ширине,
+                  по высоте зазора нет — рез по границе деталей;
+   Отвес:         полотно В + 0,5 см, по ширине — по замеру. */
 function computeParts(it){
   const W=it.w,H=it.h,t=it.type;
-  const parts=[];let fabW,fabL,zebra=false;
+  const parts=[];let fabW,fabL,zebra=false,gapW=0,gapH=0;
   if(t==='uni'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
     parts.push({name:'Короб UNI',len:W,qty:1});
     parts.push({name:'Нижняя планка',len:W-0.015,qty:1});
     parts.push({name:'Направляющие плоские UNI',len:H-0.04,qty:2});
-    fabW=W-0.005;fabL=H+0.15;
+    fabW=W-0.015;fabL=H+0.10;gapW=0.02;gapH=0.02;
   }else if(t==='uni2'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
     parts.push({name:'Планка нижняя стальная',len:W-0.015,qty:1});
@@ -803,21 +810,21 @@ function computeParts(it){
     parts.push({name:'Профиль дополнительный для UNI-зебра',len:W,qty:1});
     parts.push({name:'Короб белый UNI',len:W,qty:1});
     parts.push({name:'Направляющая плоская белая UNI',len:H-0.04,qty:2});
-    fabW=W+0.085;fabL=H*2+0.2;zebra=true;
+    fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0;
   }else if(t==='zebra2'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
     parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
     parts.push({name:'Доп. профиль высокий универсальный UNI',len:W,qty:1});
     parts.push({name:'Короб белый UNI',len:W,qty:1});
     parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
-    fabW=W+0.085;fabL=H*2+0.2;zebra=true;
+    fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0;
   }else if(t==='otves'){
     /* Отвес: полотно В + 0,5 см, по ширине — по замеру.
        Из комплектующих — только два отвеса длиной с ширину ткани. */
     fabW=W;fabL=H+0.005;
     parts.push({name:'Отвес',len:fabW,qty:2});
   }
-  return{parts,fabric:{w:fabW,l:fabL},zebra};
+  return{parts,fabric:{w:fabW,l:fabL},zebra,gapW,gapH};
 }
 
 /* ============ валидация ============ */
@@ -852,6 +859,10 @@ function markInvalid(){
 }
 
 /* ============ расчёт и раскладка ============ */
+/* Боковые зазоры: по 2 см с левой и правой стороны рулона (SIDE),
+   между соседними деталями в ряду — зазор типа изделия (gapW),
+   между рядами по высоте — зазор типа изделия (gapH). */
+const SIDE_GAP=0.02;
 function calculate(){
   clearInvalid();
   const errs=validate();
@@ -866,25 +877,53 @@ function calculate(){
   state.items.forEach((it,i)=>{
     const c=computeParts(it);
     if(!groups.has(it.fabricId))groups.set(it.fabricId,{fabric:state.fabrics.find(f=>f.id===it.fabricId),pieces:[]});
-    groups.get(it.fabricId).pieces.push({num:i+1,w:c.fabric.w,l:c.fabric.l});
+    groups.get(it.fabricId).pieces.push({num:i+1,w:c.fabric.w,l:c.fabric.l,zebra:c.zebra,gapW:c.gapW,gapH:c.gapH});
   });
   const rolls=[];
   groups.forEach(g=>{
-    const W=g.fabric.width,fit=[],over=[];
-    g.pieces.forEach(p=>(p.w<=W+1e-9?fit:over).push(p));
+    const SIDE=SIDE_GAP,W=g.fabric.width,fit=[],over=[];
+    /* боковые зазоры: по 2 см с левой и правой стороны рулона */
+    g.pieces.forEach(p=>(p.w<=W-2*SIDE+1e-9?fit:over).push(p));
     fit.sort((a,b)=>b.l-a.l);
     const rows=[];
+    /* Зазор между соседними деталями в ряду — максимальный из зазоров деталей ряда
+       (у зебры 10 см, у классики 2 см, у UNI II и отвеса 0). */
+    function rowGapW(pieces){
+      let g=0;
+      pieces.forEach(q=>{if(q.gapW>g)g=q.gapW;});
+      return g;
+    }
+    function rowUsed(pieces){
+      return pieces.reduce((sum,q)=>sum+q.w,0)+Math.max(0,pieces.length-1)*rowGapW(pieces);
+    }
     fit.forEach(p=>{
       let best=null;
       for(const r of rows){
-        const used=r.pieces.reduce((s,q)=>s+q.w,0),free=W-used;
-        if(p.w<=free+1e-9&&(!best||free<best.free))best={r,free};
+        const candidate=r.pieces.concat([p]);
+        const used=rowUsed(candidate),free=W-used;
+        if(used<=W-2*SIDE+1e-9&&(!best||free<best.free))best={r,free};
       }
       if(best)best.r.pieces.push(p);else rows.push({pieces:[p]});
     });
+    rows.forEach(r=>{
+      r.len=Math.max.apply(null,r.pieces.map(p=>p.l));
+      r.gap=rowGapW(r.pieces);
+      r.left=W-rowUsed(r.pieces)-2*SIDE;
+    });
+    /* межстрочный зазор по высоте — максимум из зазоров смежных рядов;
+       хранится у верхнего ряда как gapAfter — зазор ПОД этим рядом */
     let total=0;
-    rows.forEach(r=>{r.len=Math.max.apply(null,r.pieces.map(p=>p.l));r.left=W-r.pieces.reduce((s,p)=>s+p.w,0);total+=r.len;});
-    rolls.push({fabric:g.fabric,width:W,rows,total,over});
+    rows.forEach((r,i)=>{
+      total+=r.len;
+      if(i<rows.length-1){
+        r.gapAfter=Math.max(
+          Math.max.apply(null,r.pieces.map(p=>p.gapH||0)),
+          Math.max.apply(null,rows[i+1].pieces.map(p=>p.gapH||0))
+        );
+        total+=r.gapAfter;
+      }else r.gapAfter=0;
+    });
+    rolls.push({fabric:g.fabric,width:W,rows,total,over,side:SIDE});
   });
   renderPrintArea(rolls);
   msgBox.innerHTML='<div class="ok">Расчёт выполнен. Ниже — карта кроя (лист 1) и спецификация (лист 2). Кнопка «Скачать PDF» сохраняет оба листа.</div>';
@@ -898,7 +937,7 @@ function calculate(){
    длина — вниз, линейка слева; детали каждого ряда — от правого края,
    остаток ряда — штрихованная полоса слева ============ */
 function rollSVG(roll,ri){
-  const W=roll.width,total=roll.total;
+  const W=roll.width,total=roll.total,SIDE=roll.side||SIDE_GAP;
   const s=Math.min(760/total,340/W);
   const sw=W*s,sh=total*s;
   const cols=['#dce8f7','#e2f1dc','#faf0dc','#f2e3f5','#e0f2f1'];
@@ -913,9 +952,9 @@ function rollSVG(roll,ri){
         el+='<text x="'+rx+'" y="'+ry+'" font-size="9" text-anchor="middle" fill="#777" transform="rotate(-90 '+rx+' '+ry+')">остаток '+fmtCm(row.left)+' см</text>';
       }
     }
-    /* детали ряда — от правого края к левому */
-    let x=sw;
-    row.pieces.forEach(p=>{
+    /* детали ряда — от правого края, с отступом 2 см от кромки */
+    let x=sw-SIDE*s;
+    row.pieces.forEach((p,pIdx)=>{
       const pw=p.w*s,ph=p.l*s;
       x-=pw;
       el+='<rect x="'+x+'" y="'+y+'" width="'+pw+'" height="'+ph+'" fill="'+cols[p.num%cols.length]+'" stroke="#2b2b2b" stroke-width="1"/>';
@@ -932,10 +971,22 @@ function rollSVG(roll,ri){
       }else if(ph>=12){
         el+='<text x="'+cx+'" y="'+(y+ph/2+3)+'" font-size="9" text-anchor="middle" fill="#111">№'+p.num+'</text>';
       }
+      if(pIdx<row.pieces.length-1&&row.gap>0){
+        const gapPx=row.gap*s;
+        x-=gapPx;
+        el+='<rect x="'+x+'" y="'+y+'" width="'+gapPx+'" height="'+(row.len*s)+'" fill="#fff7e6" stroke="#c58b32" stroke-width="0.8" stroke-dasharray="3 2"/>';
+        if(gapPx>=22)el+='<text x="'+(x+gapPx/2)+'" y="'+(y+row.len*s/2)+'" font-size="8" text-anchor="middle" fill="#8a5b16" transform="rotate(-90 '+(x+gapPx/2)+' '+(y+row.len*s/2)+')">'+fmt(row.gap*100)+' см</text>';
+      }
     });
-    /* разделитель между рядами */
-    if(rIdx<roll.rows.length-1)el+='<line x1="0" y1="'+(y+row.len*s)+'" x2="'+sw+'" y2="'+(y+row.len*s)+'" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
-    y+=row.len*s;
+    /* боковой зазор 2 см у левой кромки (правый учтён отступом деталей) */
+    x-=SIDE*s;
+    el+='<rect x="'+x+'" y="'+y+'" width="'+(SIDE*s)+'" height="'+(row.len*s)+'" fill="#fff7e6" stroke="#c58b32" stroke-width="0.8" stroke-dasharray="3 2"/>';
+    /* межстрочный зазор по высоте между рядами */
+    if(rIdx<roll.rows.length-1){
+      if(row.gapAfter>0)el+='<rect x="0" y="'+(y+row.len*s)+'" width="'+sw+'" height="'+(row.gapAfter*s)+'" fill="#fff7e6" stroke="#c58b32" stroke-width="0.8" stroke-dasharray="3 2"/>';
+      else el+='<line x1="0" y1="'+(y+row.len*s)+'" x2="'+sw+'" y2="'+(y+row.len*s)+'" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
+    }
+    y+=row.len*s+(rIdx<roll.rows.length-1?row.gapAfter*s:0);
   });
   /* линейка длины — слева, вертикальная, в сантиметрах */
   let ticks='';
@@ -966,7 +1017,7 @@ function renderPrintArea(rolls){
     p1+='<div class="roll-title prn-hide">Рулон: '+esc(r.fabric.name||'Ткань')+' — ширина рулона '+fmtCm(r.width)+' см · деталей в раскладке: '+cnt+'</div>';
     p1+='<div class="big-total prn-hide">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(r.total)+' см</b></div>';
     if(r.over.length){
-      p1+='<div class="print-err">Не помещаются по ширине рулона (ширина заготовки больше ширины рулона '+fmtCm(r.width)+' см): '
+      p1+='<div class="print-err">Не помещаются по полезной ширине рулона (рулон '+fmtCm(r.width)+' см минус по 2 см с каждой стороны = '+fmtCm(r.width-0.04)+' см): '
         +r.over.map(o=>'№'+o.num+' — заготовка '+fmtCm(o.w)+' × '+fmtCm(o.l)+' см').join('; ')
         +'. Эти изделия в раскладку не включены и в итог не вошли — увеличьте ширину рулона в списке тканей.</div>';
     }
@@ -1008,7 +1059,7 @@ function renderPrintArea(rolls){
         +'<li>Первый рез — по полосе; край полотна пометить «Т» (эта сторона крепится на трубу).</li>'
         +'<li>Отрезать полотно длиной В × 2 + 20 см.</li>'
         +'<li>Сложить полотно пополам с совмещением полос. <b>Растягивать полотно запрещено.</b></li>'
-        +'<li>Рез по ширине: Ш − 1,5 см.</li>'
+        +'<li>Ширина готового полотна и рез по ширине: Ш − 1,5 см. Между соседними изделиями в раскладке оставить 10 см; этот промежуток не прибавляется к ширине полотна.</li>'
         +'<li>Второй рез по высоте: в размер <b>В + 1 см</b> по границе полосы.</li></ol></div>';
     }
     if(hasZ2){
@@ -1016,7 +1067,7 @@ function renderPrintArea(rolls){
         +'<li>Первый рез — по полосе; край полотна пометить «Т» (эта сторона крепится на трубу).</li>'
         +'<li>Отрезать полотно длиной В × 2 + 20 см.</li>'
         +'<li>Сложить пополам с совмещением полос. Растягивать запрещено.</li>'
-        +'<li>Рез по ширине: Ш − 1,5 см.</li>'
+        +'<li>Ширина готового полотна и рез по ширине: Ш − 1,5 см. Между соседними изделиями в раскладке оставить 10 см; этот промежуток не прибавляется к ширине полотна.</li>'
         +'<li>Второй рез по высоте: в размер <b class="danger">В − 1 см</b> по границе полосы. <b class="danger">Важное отличие от UNI-зебра: минус 1 см, а не плюс!</b></li></ol></div>';
     }
   }
@@ -1265,7 +1316,7 @@ function renderVisitsLog(){
         +'<span class="muted">сессий: '+g.sessions+' · всего: '+fmtDur(g.total)+'</span></div>';
       g.rows.slice(0,40).forEach(v=>{
         const s=new Date(v.start),e=v.end?new Date(v.end):null;
-        const time=s.getHours()+':'+p2(s.getMinutes())+' – '+(e?e.getHours()+':'+p2(e.getMinutes()):'сейчас');
+        const time=p2(s.getHours())+':'+p2(s.getMinutes())+' – '+(e?p2(e.getHours())+':'+p2(e.getMinutes()):'сейчас');
         html+='<div class="muted" style="font-size:13px">'+p2(s.getDate())+'.'+p2(s.getMonth()+1)+' · '+time+' · '+fmtDur((v.end||v.last||v.start)-v.start)+'</div>';
       });
       if(g.rows.length>40)html+='<div class="muted" style="font-size:12.5px">…и ещё '+(g.rows.length-40)+' сессий</div>';
