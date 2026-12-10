@@ -402,7 +402,7 @@
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='5.8';
+const APP_VERSION='5.9';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -433,6 +433,16 @@ const LS_PERIOD='shF_period';
 const LS_VIS='shF_visits', LS_CURV='shF_curvisit';
 let curVisit=null,visitsPing=0;
 
+/* «живая» сессия: с последнего пульса прошло не более 30 минут.
+   Если пульсов давно не было — сессия считается закрытой по времени
+   последнего пульса (браузер мог убить вкладку без события выхода). */
+const STALE_MS=30*60*1000;
+function sessionEndTs(v){
+  if(v.end)return v.end;
+  const last=v.last||v.start;
+  return (Date.now()-last>STALE_MS)?last:null;
+}
+
 function loadVisits(){try{const a=JSON.parse(localStorage.getItem(LS_VIS));return Array.isArray(a)?a:[];}catch(e){return[];}}
 function saveVisits(a){try{localStorage.setItem(LS_VIS,JSON.stringify(a.slice(-500)));}catch(e){}}
 function loadCurVisit(){try{return JSON.parse(localStorage.getItem(LS_CURV))||null;}catch(e){return null;}}
@@ -442,10 +452,24 @@ function clearCurVisit(){try{localStorage.removeItem(LS_CURV);}catch(e){}}
 function startSession(){
   const u=getUserName();
   if(!u)return;
+  /* закрываем «зомби-сессии» этого пользователя: страницу закрывали без «Выйти» */
+  const list=loadVisits();
+  let changed=false;
+  list.forEach(v=>{
+    if(!v.end&&v.user===u){v.end=v.last||v.start;changed=true;}
+  });
+  if(changed)saveVisits(list);
   const prev=loadCurVisit();
   if(prev&&prev.user===u&&!prev.end){
-    /* сессия не закрылась прошлый раз (страницу закрыли резко) — продолжаем её */
-    curVisit=prev;curVisit.last=Date.now();
+    if(Date.now()-(prev.last||prev.start)>STALE_MS){
+      /* прошлый визит давно не подавал признаков жизни — закрываем его и начинаем новый */
+      prev.end=prev.last||prev.start;
+      const v=loadVisits();v.push(prev);saveVisits(v);
+      curVisit={user:u,device:(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'мобильное':'компьютер',start:Date.now(),last:Date.now(),end:null,synced:false};
+    }else{
+      /* сессия не закрылась прошлый раз (страницу закрыли резко) — продолжаем её */
+      curVisit=prev;curVisit.last=Date.now();
+    }
   }else{
     curVisit={user:u,device:(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'мобильное':'компьютер',start:Date.now(),last:Date.now(),end:null,synced:false};
   }
@@ -1305,8 +1329,9 @@ function renderVisitsLog(){
     const byUser={};
     rows.forEach(v=>{
       if(!byUser[v.user])byUser[v.user]={sessions:0,total:0,rows:[]};
-      const dur=(v.end||v.last||v.start)-v.start;
-      byUser[v.user].sessions++;byUser[v.user].total+=dur;byUser[v.user].rows.push(v);
+      const endTs=sessionEndTs(v);
+      const dur=(endTs||v.last||v.start)-v.start;
+      byUser[v.user].sessions++;byUser[v.user].total+=dur;byUser[v.user].rows.push({v:v,endTs:endTs});
     });
     const users=Object.keys(byUser).sort((a,b)=>byUser[b].total-byUser[a].total);
     if(!users.length){body.innerHTML='<div class="muted">В выбранном периоде входов нет.</div>';return;}
@@ -1315,10 +1340,10 @@ function renderVisitsLog(){
       const g=byUser[u];
       html+='<div class="item-card"><div class="item-head"><b>'+esc(u)+'</b>'
         +'<span class="muted">сессий: '+g.sessions+' · всего: '+fmtDur(g.total)+'</span></div>';
-      g.rows.slice(0,40).forEach(v=>{
-        const s=new Date(v.start),e=v.end?new Date(v.end):null;
+      g.rows.slice(0,40).forEach(r=>{
+        const v=r.v,s=new Date(v.start),e=r.endTs?new Date(r.endTs):null;
         const time=p2(s.getHours())+':'+p2(s.getMinutes())+' – '+(e?p2(e.getHours())+':'+p2(e.getMinutes()):'сейчас');
-        html+='<div class="muted" style="font-size:13px">'+p2(s.getDate())+'.'+p2(s.getMonth()+1)+' · '+time+' · '+fmtDur((v.end||v.last||v.start)-v.start)+'</div>';
+        html+='<div class="muted" style="font-size:13px">'+p2(s.getDate())+'.'+p2(s.getMonth()+1)+' · '+time+' · '+fmtDur((r.endTs||v.last||v.start)-v.start)+'</div>';
       });
       if(g.rows.length>40)html+='<div class="muted" style="font-size:12.5px">…и ещё '+(g.rows.length-40)+' сессий</div>';
       html+='</div>';
