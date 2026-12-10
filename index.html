@@ -295,7 +295,7 @@
 
   <section class="card" id="secOrders" hidden>
     <h2>Сохранённые заказы</h2>
-    <div class="row" style="margin-bottom:10px">
+     <div class="row" style="margin-bottom:10px">
       <div>
         <label>Период</label>
         <select id="ordersPeriod">
@@ -304,6 +304,10 @@
           <option value="q">Последние 3 месяца</option>
           <option value="all">Все заказы</option>
         </select>
+      </div>
+      <div>
+        <label>Поиск</label>
+        <input id="ordersSearch" type="text" placeholder="Клиент, автор, дата, тип…">
       </div>
     </div>
     <div id="ordersList"></div>
@@ -382,7 +386,7 @@
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
 /* версия приложения: меняется при каждом выпуске новой сборки */
-const APP_VERSION='3.8';
+const APP_VERSION='3.9';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -1021,8 +1025,24 @@ function renderOrdersList(){
   const mode=getPeriod();
   const sel=document.getElementById('ordersPeriod');
   if(sel&&sel.value!==mode)sel.value=mode;
-  const list=ordersInPeriod(loadOrders(),mode);
-  if(!list.length){c.innerHTML='<div class="muted">В выбранном периоде заказов нет. Расширьте период списком «Период» выше или создайте новый заказ.</div>';return;}
+  let list=ordersInPeriod(loadOrders(),mode);
+  const searchEl=document.getElementById('ordersSearch');
+  const query=searchEl?searchEl.value.trim().toLowerCase():'';
+  if(query){
+    /* каждое слово запроса должно найтись в строке: имя, автор, дата, типы изделий */
+    list=list.filter(o=>{
+      const hay=[
+        o.name||'', o.createdBy||'', fmtDate(o.date),
+        (o.items||[]).map(i=>SHORT[i.type]||i.type||'').join(' ')
+      ].join(' ').toLowerCase();
+      return query.split(/\s+/).every(w=>hay.indexOf(w)>=0);
+    });
+  }
+  if(!list.length){
+    c.innerHTML='<div class="muted">'+(query?'По запросу ничего не найдено. Очистите поиск или расширьте период.':'В выбранном периоде заказов нет. Расширьте период списком «Период» выше или создайте новый заказ.')+'</div>';
+    return;
+  }
+
   c.innerHTML='';
   list.forEach(o=>{
     const pend=!o.synced,st=o.status||{};
@@ -1363,6 +1383,8 @@ function init(){
   document.getElementById('ordersPeriod').addEventListener('change',e=>{
     setPeriod(e.target.value);renderOrdersList();
   });
+  const osEl=document.getElementById('ordersSearch');
+  if(osEl)osEl.addEventListener('input',renderOrdersList);
   document.getElementById('btnReport').addEventListener('click',()=>{
     const showing=!document.getElementById('secReport').hidden;
     showTab(showing?'none':'report');
