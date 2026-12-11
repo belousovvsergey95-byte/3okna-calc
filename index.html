@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.13';
+const APP_VERSION='6.14';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -402,17 +402,45 @@ const TRASH_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" str
 function isSergey(){return getUserName()==='Sergey';}
 
 /* ткани принадлежат заказу, а не приложению: новый заказ начинается с пустого списка */
-let state={orderId:null,name:'',date:'',fabrics:[],items:[]};
+let state={orderId:null,name:'',date:'',fabrics:[],items:[],totals:null};
 
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const copy=o=>JSON.parse(JSON.stringify(o));
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}
 function parseNum(v){const n=parseFloat(String(v==null?'':v).replace(',','.'));return isFinite(n)?n:NaN;}
 function fmt(n){if(!isFinite(n))return'—';let r=parseFloat(n.toPrecision(12));let s=String(r);if(/e/i.test(s))s=r.toFixed(10).replace(/0+$/,'').replace(/\.$/,'');return s.replace('.',',');}
+/* деньги: два знака после запятой, без хвостов */
+function money(n){if(!(isFinite(n)))return'—';return n.toFixed(2).replace('.',',');}
 function fmtCm(m){return fmt(m*100);}
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function fmtDate(ds){if(!ds)return fmtDate(todayStr());const p=ds.split('-');return p.length===3?p[2]+'.'+p[1]+'.'+p[0]:ds;}
 function fmtDateTime(ts){if(!ts)return'';const d=new Date(ts),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
+
+/* ============ курс доллара ЦБ РФ ============ */
+/* Курс получается при расчёте и фиксируется в заказе: при просмотре и в PDF
+   сумма не пересчитывается. Курс на день кэшируется, чтобы не дёргать API
+   на каждый расчёт; при недоступности сервиса используется последний
+   сохранённый курс (с пометкой). */
+const LS_RATE='shF_rate';
+function cachedRate(){try{const c=JSON.parse(localStorage.getItem(LS_RATE));return(c&&c.rate>0)?c:null;}catch(e){return null;}}
+async function getUsdRate(){
+  const today=new Date().toISOString().slice(0,10);
+  const c=cachedRate();
+  if(c&&c.date===today)return Object.assign({},c,{stale:false});
+  try{
+    const res=await fetch('https://www.cbr-xml-daily.ru/daily_json.js');
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const d=await res.json();
+    const rate=parseFloat(d&&d.Valute&&d.Valute.USD&&d.Valute.USD.Value);
+    if(!(rate>0))throw new Error('нет курса в ответе');
+    const out={rate:rate,date:today};
+    try{localStorage.setItem(LS_RATE,JSON.stringify(out));}catch(e){}
+    return Object.assign({},out,{stale:false});
+  }catch(e){
+    if(c)return Object.assign({},c,{stale:true});
+    return{rate:0,date:today,stale:true};
+  }
+}
 
 /* ============ фильтр заказов по периоду ============ */
 const LS_PERIOD='shF_period';
@@ -836,8 +864,8 @@ function markInvalid(){
   });
 }
 
-/* ============ расчёт и раскладка v6.12 ============ */
-/* Модель раскроя v6.12 — последовательность полос-резов:
+/* ============ расчёт и раскладка v6.14 ============ */
+/* Модель раскроя v6.14 — последовательность полос-резов:
    1) полотно делится сквозными резами поперёк рулона на полосы-укладки;
    2) внутри полосы насквозь не режем: детали лежат столбиками и вырезаются
       по контуру;
@@ -892,7 +920,7 @@ function layoutBuild(bands,fabricW,SIDE,interGap){
   });
   return{bands:out,total:total};
 }
-/* эвристическая укладка v6.12. Для каждой детали пробуем: дописать в колонку,
+/* эвристическая укладка v6.14. Для каждой детали пробуем: дописать в колонку,
    открыть колонку в полосе, открыть полосу. Рез между полосами зазора
    не добавляет (для зебры между полосами добавляется interGap). */
 function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
@@ -1100,7 +1128,25 @@ function packBest(pieces,fabricW,SIDE){
   }
   return heuristic;
 }
-function calculate(){
+/* фиксация стоимости: вызывается после «Рассчитать». Считает по каждой ткани
+   длину отреза (м), сумму в долларах (длина × цена $/м ткани) и сумму в
+   рублях по курсу ЦБ на день расчёта. Записывается в state.totals и дальше
+   живёт в заказе: при просмотре и в PDF показываются зафиксированные суммы. */
+async function fixTotals(rolls){
+  const rd=await getUsdRate();
+  const rows=rolls.map(r=>{
+    const f=r.fabric||{};
+    const price=parseNum(f.price_usd);
+    const lenM=r.total;
+    const usd=(price>0)?lenM*price:NaN;
+    const rub=(price>0&&rd.rate>0)?usd*rd.rate:NaN;
+    return{fabricId:f.id||'',name:f.name||'Ткань',lenM:lenM,priceUsd:price,usd:usd,rub:rub};
+  });
+  state.totals={rate:rd.rate,rateDate:rd.date,rateStale:!!rd.stale,rows:rows,fixedAt:Date.now()};
+  saveDraft();
+  renderPrintArea(rolls);
+}
+function calculate(fixMoney){
   clearInvalid();
   const errs=validate();
   const msgBox=document.getElementById('msg');
@@ -1131,6 +1177,7 @@ function calculate(){
   msgBox.innerHTML='<div class="ok">Расчёт выполнен. Ниже — карта кроя (лист 1) и спецификация (лист 2). Кнопка «Скачать PDF» сохраняет оба листа.</div>';
   document.getElementById('printArea').scrollIntoView({behavior:'smooth'});
   saveDraft();
+  if(fixMoney)fixTotals(rolls);
   return rolls;
 }
 function pieceLabel(px,py,pw,ph,p){
@@ -1151,7 +1198,7 @@ function pieceLabel(px,py,pw,ph,p){
   return '';
 }
 
-/* ============ SVG-карта кроя v6.12: полосы-укладки сверху вниз, после каждой
+/* ============ SVG-карта кроя v6.14: полосы-укладки сверху вниз, после каждой
    полосы — красная сплошная линия с подписью «рез» (сквозной рез поперёк
    рулона). Внутри полосы детали вырезаются по контуру; зоны обрези не имеют
    контуров — только светлая штриховка, чтобы их невозможно было принять
@@ -1274,6 +1321,30 @@ function renderPrintArea(rolls){
   p2+='<h3>Итого к заказу</h3><h4>Ткань (по рулонам)</h4><div class="table-wrap"><table class="spec small"><thead><tr><th>Ткань</th><th>Необходимая длина, см</th></tr></thead><tbody>';
   rolls.forEach(r=>{p2+='<tr><td>'+esc(r.fabric.name||'Ткань')+'</td><td>'+fmtCm(r.total)+'</td></tr>';});
   p2+='</tbody></table></div>';
+  /* ============ стоимость отрезов (зафиксированная) ============ */
+  const t=state.totals;
+  p2+='<h4>Стоимость отрезов ткани</h4>';
+  if(!t||!Array.isArray(t.rows)||!t.rows.length){
+    p2+='<div class="muted">Стоимость пока не зафиксирована. Нажмите «Рассчитать» — программа возьмёт курс доллара ЦБ на текущий день, посчитает суммы и закрепит их за этим заказом.</div>';
+  }else{
+    p2+='<div class="table-wrap"><table class="spec small"><thead><tr>'
+      +'<th>Ткань</th><th>Отрез, м</th><th>Цена, $/м</th><th>Сумма, $</th><th>Курс ЦБ</th><th>Сумма, ₽</th>'
+      +'</tr></thead><tbody>';
+    let sumU=0,sumR=0,anyBad=false;
+    t.rows.forEach(r=>{
+      const badU=!(isFinite(r.usd)&&(r.priceUsd>0));
+      if(badU)anyBad=true;else{sumU+=r.usd;sumR+=(isFinite(r.rub)?r.rub:0);}
+      p2+='<tr><td>'+esc(r.name)+'</td><td>'+fmt(r.lenM)+'</td>'
+        +'<td>'+(r.priceUsd>0?money(r.priceUsd):'—')+'</td>'
+        +'<td>'+(badU?'—':money(r.usd))+'</td>'
+        +'<td>'+(r.priceUsd>0&&t.rate>0?money(t.rate)+' ₽/$':'—')+'</td>'
+        +'<td>'+(badU?'—':money(r.rub))+'</td></tr>';
+    });
+    p2+='</tbody></table></div>';
+    p2+='<div class="ok"><b>Итого: '+money(sumU)+' $ · '+money(sumR)+' ₽</b> · курс ЦБ РФ на '+fmtDate(t.rateDate)+' — зафиксировано в заказе'+(t.fixedAt?' ('+fmtDateTime(t.fixedAt)+')':'')+'.</div>';
+    if(t.rateStale&&t.rate>0)p2+='<div class="print-err">Внимание: сервис курса был недоступен, использован ранее сохранённый курс от '+fmtDate(t.rateDate)+'.</div>';
+    if(anyBad)p2+='<div class="print-err">Внимание: у части тканей не указана цена $/м — их отрезы в сумму не вошли. Заполните «Стоимость ($/м)» в списке тканей и нажмите «Рассчитать».</div>';
+  }
   const matAgg=new Map();
   state.items.forEach(it=>{computeParts(it).parts.forEach(p=>{
     const e=matAgg.get(p.name)||{name:p.name,total:0};
@@ -1314,10 +1385,12 @@ function renderFabrics(){
   if(!state.fabrics.length){c.innerHTML='<div class="muted">Тканей в этом заказе пока нет — добавьте первую кнопкой ниже.</div>';return;}
   state.fabrics.forEach((f,idx)=>{
     const wv=isFinite(f.width)?fmt(f.width*100):'';
+    const pv=(f.price_usd!=null&&isFinite(f.price_usd)&&f.price_usd>0)?money(f.price_usd):'';
     const div=document.createElement('div');div.className='item-card';
     div.innerHTML='<div class="row" style="align-items:flex-end">'
       +'<div style="flex:2"><label>Название ткани</label><input type="text" data-f="'+idx+'" data-k="name" value="'+esc(f.name)+'" placeholder="Например, Зебра серая"></div>'
       +'<div style="flex:1"><label>Ширина рулона, см</label><input type="text" inputmode="decimal" list="stdWidths" data-f="'+idx+'" data-k="width" value="'+wv+'" placeholder="280"></div>'
+      +'<div style="flex:1"><label>Стоимость, $/м</label><input type="text" inputmode="decimal" data-f="'+idx+'" data-k="price_usd" value="'+pv+'" placeholder="0,00"></div>'
       +'<div style="flex:0;min-width:auto"><label>&nbsp;</label><button class="btn danger small icon-del" data-del-f="'+f.id+'" title="Удалить" aria-label="Удалить ткань">'+TRASH_SVG+'</button></div>'
       +'</div>';
     c.appendChild(div);
@@ -1326,6 +1399,7 @@ function renderFabrics(){
     const handler=()=>{
       const f=state.fabrics[+inp.dataset.f],k=inp.dataset.k;
       if(k==='width')f.width=parseNum(inp.value)/100;
+      else if(k==='price_usd')f.price_usd=parseNum(inp.value);
       else f[k]=inp.value;
       saveDraft();
     };
@@ -1612,14 +1686,17 @@ function saveOrder(){
   let orderObj;
   if(state.orderId&&list.some(o=>o.id===state.orderId)){
     const o=list.find(o=>o.id===state.orderId);
-    o.name=name;o.date=state.date||todayStr();o.fabrics=copy(state.fabrics);o.items=copy(state.items);o.savedAt=Date.now();
+    o.name=name;o.date=state.date||todayStr();o.fabrics=copy(state.fabrics);o.items=copy(state.items);
+    o.totals=state.totals?copy(state.totals):null;
+    o.savedAt=Date.now();
     o.editedBy=getUserName();o.editedAt=Date.now();
     if(!o.createdBy)o.createdBy=getUserName();
     if(!o.createdAt)o.createdAt=Date.now();
     orderObj=o;
   }else{
     state.orderId=uid();
-    orderObj={id:state.orderId,name,date:state.date||todayStr(),fabrics:copy(state.fabrics),items:copy(state.items),savedAt:Date.now(),
+    orderObj={id:state.orderId,name,date:state.date||todayStr(),fabrics:copy(state.fabrics),items:copy(state.items),
+      totals:state.totals?copy(state.totals):null,savedAt:Date.now(),
       user:getUserName(),createdBy:getUserName(),createdAt:Date.now(),editedBy:getUserName(),editedAt:Date.now()};
     list.unshift(orderObj);
   }
@@ -1631,17 +1708,18 @@ function saveOrder(){
 function openOrder(id){
   const o=loadOrders().find(x=>x.id===id);
   if(!o)return;
-  state={orderId:o.id,name:o.name||'',date:o.date||todayStr(),items:o.items||[],fabrics:copy(o.fabrics||[])};
+  state={orderId:o.id,name:o.name||'',date:o.date||todayStr(),items:o.items||[],fabrics:copy(o.fabrics||[]),
+    totals:o.totals?copy(o.totals):null};
   document.getElementById('orderName').value=state.name;
   document.getElementById('orderDate').value=state.date;
   showTab('workspace');
   renderFabrics();renderItems();saveDraft();
   flash('Открыт заказ: '+(o.name||'без названия')+(o.synced?'':' — не в базе'));
-  calculate();
+  calculate(false);
 }
 function newOrder(){
   if(state.items.length&&!confirm('Создать новый заказ? Изделия текущего (несохранённого) заказа будут потеряны.'))return;
-  state={orderId:null,name:'',date:todayStr(),fabrics:[],items:[]};
+  state={orderId:null,name:'',date:todayStr(),fabrics:[],items:[],totals:null};
   document.getElementById('orderName').value='';
   document.getElementById('orderDate').value=state.date;
   showTab('workspace');
@@ -1658,8 +1736,8 @@ function loadScript(src){
 async function downloadPDF(){
   if(!workspaceVisible()&&!state.items.length){flash('Сначала создайте заказ — нажмите «Новый заказ»');return;}
   const errs=validate();
-  if(errs.length){alert('Исправьте ошибки перед экспортом:\n\n'+errs.join('\n'));calculate();return;}
-  calculate();
+  if(errs.length){alert('Исправьте ошибки перед экспортом:\n\n'+errs.join('\n'));calculate(false);return;}
+  calculate(false);
   const pa=document.getElementById('printArea');
   const sheets=Array.prototype.slice.call(pa.querySelectorAll('.sheet'));
   if(!sheets.length){flash('Нет расчёта для экспорта — нажмите «Рассчитать»');return;}
@@ -1719,7 +1797,7 @@ function init(){
   });
 
   const draft=loadDraft();
-  if(draft){state=draft;if(!Array.isArray(state.fabrics))state.fabrics=[];}
+  if(draft){state=draft;if(!Array.isArray(state.fabrics))state.fabrics=[];if(!state.totals)state.totals=null;}
   updateDraftBtn();
   document.getElementById('orderName').value=state.name||'';
   document.getElementById('orderDate').value=state.date||todayStr();
@@ -1727,7 +1805,7 @@ function init(){
   document.getElementById('orderDate').addEventListener('change',e=>{state.date=e.target.value;saveDraft();});
   document.getElementById('btnAddFabric').addEventListener('click',()=>{
     const chk=document.getElementById('chkRot');
-    state.fabrics.push({id:uid(),name:'',width:NaN,rot:chk?chk.checked:false});
+    state.fabrics.push({id:uid(),name:'',width:NaN,rot:chk?chk.checked:false,price_usd:null});
     renderFabrics();renderItems();saveDraft();
   });
   document.getElementById('btnAddItem').addEventListener('click',()=>{
@@ -1744,7 +1822,7 @@ function init(){
   document.getElementById('btnDraft').addEventListener('click',()=>{
     const d=loadDraft();
     if(!d||!d.items||!d.items.length){flash('Черновик пуст');return;}
-    state={orderId:d.orderId||null,name:d.name||'',date:d.date||todayStr(),fabrics:d.fabrics||[],items:d.items};
+    state={orderId:d.orderId||null,name:d.name||'',date:d.date||todayStr(),fabrics:d.fabrics||[],items:d.items,totals:d.totals||null};
     document.getElementById('orderName').value=state.name;
     document.getElementById('orderDate').value=state.date;
     showTab('workspace');
@@ -1753,7 +1831,7 @@ function init(){
   });
   document.getElementById('btnCalc').addEventListener('click',()=>{
     showTab('workspace');
-    calculate();
+    calculate(true);
   });
   document.getElementById('btnPDF').addEventListener('click',downloadPDF);
   document.getElementById('btnNew').addEventListener('click',newOrder);
