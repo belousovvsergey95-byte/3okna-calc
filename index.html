@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.17';
+const APP_VERSION='6.19';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -867,27 +867,25 @@ function markInvalid(){
   });
 }
 
-/* ============ расчёт и раскладка v6.17 ============ */
-/* Модель раскроя v6.17 — последовательность полос-резов:
-   1) полотно делится сквозными резами поперёк рулона на полосы-укладки;
-   2) внутри полосы насквозь не режем: детали лежат столбиками и вырезаются
-      по контуру;
-   3) линия реза между соседними полосами — общая граница: зазор между
-      полосами не расходуется. Для зебры между полосами оставляется
-      технологический зазор 10 см (по памятке раскроя зебры).
+/* ============ расчёт и раскладка v6.19 ============ */
+/* Модель раскроя v6.19 — ряды со сквозными резами:
+   1) полотно делится сквозными резами поперёк рулона на ряды-укладки;
+   2) внутри ряда детали лежат рядом и вырезаются по контуру; столбики
+      (деталь над деталью) запрещены — ряд всегда завершается сквозным
+      резом поперёк рулона;
+   3) между соседними рядами оставляется технологический зазор: рез
+      поперёк идёт по всей ширине рулона, каждому ряду нужен отступ —
+      UNI/UNI II 2 см, зебра 10 см (по памятке раскроя зебры).
    Если у ткани флажок «без рисунка», деталь можно класть повёрнутой на 90°.
-   Раскладку даёт точный перебор (полосы → колонки → ориентации) с отсечениями
+   Раскладку даёт точный перебор (ряды → позиции → ориентации) с отсечениями
    и запоминанием состояний; для очень больших заказов — откат на эвристики.
    При равной длине побеждает вариант без поворота.
    Итоговая длина ткани выводится округлённой вверх до полных 10 см
-   (см. ceilLen10), стоимость считается от округлённой длины.
-   Кнопка «Рассчитать» после успешного расчёта автоматически сохраняет заказ
-   в общую базу (см. обработчик btnCalc). */
+   (см. ceilLen10), стоимость считается от округлённой длины. */
 const SIDE_GAP=0.02;
-/* зазор между полосами для зебры, м (памятка: 10 см между соседними изделиями) */
-const ZEBRA_BAND_GAP=0.10;
-/* метрики колонки: ширина = самая широкая деталь; высота = сумма длин плюс
-   зазоры по высоте между деталями (максимальный gapH в колонке) */
+/* метрики колонки (=позиция в ряду): ширина = самая широкая деталь;
+   высота = сумма длин плюс зазоры по высоте между деталями — фактически
+   высота самой высокой детали ряда */
 function colMetrics(ps){
   let w=0,gh=0,gw=0,h=0;
   ps.forEach(p=>{if(p.w>w)w=p.w;if(p.gapH>gh)gh=p.gapH;if(p.gapW>gw)gw=p.gapW;h+=p.l;});
@@ -901,8 +899,7 @@ function bandWidthOf(cols){
 }
 function bandLenOf(cols){let L=0;cols.forEach(c=>{if(c.h>L)L=c.h;});return L;}
 function bandGhOf(cols){let g=0;cols.forEach(c=>{if(c.gh>g)g=c.gh;});return g;}
-/* полная длина полотна: сумма длин полос; рез между полосами — общая граница
-   и зазора не добавляет, кроме зебры (там межполосный зазор interGap) */
+/* полная длина полотна: сумма длин рядов плюс межрядные зазоры */
 function layoutTotal(bands,interGap){
   let t=0;
   bands.forEach((b,i)=>{
@@ -927,9 +924,9 @@ function layoutBuild(bands,fabricW,SIDE,interGap){
   });
   return{bands:out,total:total};
 }
-/* эвристическая укладка v6.17. Для каждой детали пробуем: дописать в колонку,
-   открыть колонку в полосе, открыть полосу. Рез между полосами зазора
-   не добавляет (для зебры между полосами добавляется interGap). */
+/* эвристическая укладка v6.19. Для каждой детали пробуем: новое место
+   в ряду или новый ряд. Детали друг над другом не ставим — после каждого
+   ряда обязан идти сквозной рез поперёк рулона. */
 function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
   const usable=fabricW-2*SIDE;
   const bands=[],dropped=[];
@@ -955,7 +952,7 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
         gapW:o.rotated?p.gapH:p.gapW,
         gapH:o.rotated?p.gapW:p.gapH,
         rotated:o.rotated};
-      /* новая полоса в конце */
+      /* новый ряд в конце */
       {
         const t=base+piece.l+(bands.length?interGap:0);
         const free=usable-piece.w;
@@ -963,15 +960,8 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
         if(!best||cand.delta<best.delta-1e-9||(Math.abs(cand.delta-best.delta)<=1e-9&&cand.tie<best.tie-1e-9))best=cand;
       }
       bands.forEach((b,bi)=>{
-        b.forEach((c,ci)=>{
-          const nc=colMetrics(c.pieces.concat([piece]));
-          const test=b.slice();test[ci]=nc;
-          if(bandWidthOf(test)>usable+1e-9)return;
-          const t=evalBand(bi,Math.max(lens[bi],nc.h));
-          const free=usable-bandWidthOf(test);
-          const cand={delta:t-base,free:free,tie:tiebreak==='dense'?free:-free,act:'app',bi:bi,ci:ci,piece:piece};
-          if(!best||cand.delta<best.delta-1e-9||(Math.abs(cand.delta-best.delta)<=1e-9&&cand.tie<best.tie-1e-9))best=cand;
-        });
+        /* только новое место в ряду: детали друг над другом не ставим —
+           после каждого ряда обязан идти сквозной рез поперёк рулона */
         const test2=b.concat([colMetrics([piece])]);
         if(bandWidthOf(test2)<=usable+1e-9){
           const t=evalBand(bi,Math.max(lens[bi],piece.l));
@@ -988,9 +978,6 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
         rotated:o.rotated}])]);
     }else if(best.act==='band'){
       bands.push([colMetrics([best.piece])]);
-    }else if(best.act==='app'){
-      const b=bands[best.bi];
-      b[best.ci]=colMetrics(b[best.ci].pieces.concat([best.piece]));
     }else{
       bands[best.bi].push(colMetrics([best.piece]));
     }
@@ -998,11 +985,13 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
   return layoutBuild(bands,fabricW,SIDE,interGap);
 }
 /* ============ ТОЧНЫЙ перебор раскладки ============ */
-/* Перебирает все варианты: в какую полосу, в какую колонку и в какой ориентации
-   ложится каждая деталь. Отсечения: старт с верхней границей от лучшей эвристики
-   (ищем только строго лучше неё), безопасное отсечение по текущей длине
-   и запоминание полного состояния раскладки. Одинаковые по геометрии детали
-   взаимозаменяемы — перебор по геометрии, номера возвращаются в конце.
+/* Перебирает все варианты: в какой ряд, на какую позицию и в какой ориентации
+   ложится каждая деталь. Столбики (деталь над деталью) запрещены — ряд
+   всегда завершается сквозным резом. Отсечения: старт с верхней границей
+   от лучшей эвристики (ищем только строго лучше неё), безопасное отсечение
+   по текущей длине и запоминание полного состояния раскладки. Одинаковые
+   по геометрии детали взаимозаменяемы — перебор по геометрии, номера
+   возвращаются в конце.
    Лимиты по узлам и времени: при превышении возвращается лучшее найденное. */
 function packExact(pieces,fabricW,SIDE,startTotal,interGap){
   const usable=fabricW-2*SIDE;
@@ -1047,9 +1036,9 @@ function packExact(pieces,fabricW,SIDE,startTotal,interGap){
       return;
     }
     const cur=layoutTotal(bands,interGap);
-    /* Длина уже построенных полос не уменьшается при добавлении деталей.
+    /* Длина уже построенных рядов не уменьшается при добавлении деталей.
        Суммировать длины оставшихся деталей нельзя: они могут лечь рядом
-       в одной полосе. Поэтому используем только безопасное отсечение. */
+       в одном ряду. Поэтому используем только безопасное отсечение. */
     if(cur>=bestTotal-1e-9)return;
     const key=i+'#'+sigOf(bands);
     if(memo.has(key))return;
@@ -1066,17 +1055,7 @@ function packExact(pieces,fabricW,SIDE,startTotal,interGap){
         rotated:o.rotated};
       for(let bi=0;bi<bands.length;bi++){
         const b=bands[bi];
-        for(let ci=0;ci<b.length;ci++){
-          const saved=b[ci];
-          const nc=colMetrics(saved.pieces.concat([piece]));
-          const test=b.slice();test[ci]=nc;
-          if(bandWidthOf(test)<=usable+1e-9){
-            bands[bi]=test;
-            rec(i+1,bands);
-            bands[bi]=b;
-            if(aborted)return;
-          }
-        }
+        /* столбики запрещены: после каждого ряда идёт сквозной рез */
         const test2=b.concat([colMetrics([piece])]);
         if(bandWidthOf(test2)<=usable+1e-9){
           bands[bi]=test2;
@@ -1111,7 +1090,10 @@ function packExact(pieces,fabricW,SIDE,startTotal,interGap){
    проигрывает полному — иначе деталь молча выпадала бы из раскладки. */
 const EXACT_MAX_PIECES=26,EXACT_MAX_GROUPS=10;
 function packBest(pieces,fabricW,SIDE){
-  const interGap=pieces.some(p=>p.zebra)?ZEBRA_BAND_GAP:0;
+  /* зазор между рядами: сквозной рез поперёк рулона идёт по всей ширине,
+     поэтому между рядами оставляем такой же технологический зазор, как
+     между деталями в ряду (UNI/UNI II — 2 см, зебра — 10 см) */
+  const interGap=Math.max(0,...pieces.map(p=>p.gapH||0));
   const cands=[packGreedy(pieces,fabricW,SIDE,false,'dense',interGap)];
   if(pieces.some(p=>p.rot)){
     cands.push(packGreedy(pieces,fabricW,SIDE,true,'dense',interGap));
@@ -1209,11 +1191,11 @@ function pieceLabel(px,py,pw,ph,p){
   return '';
 }
 
-/* ============ SVG-карта кроя v6.17: полосы-укладки сверху вниз, после каждой
-   полосы — красная сплошная линия с подписью «рез» (сквозной рез поперёк
-   рулона). Внутри полосы детали вырезаются по контуру; зоны обрези не имеют
-   контуров — только светлая штриховка, чтобы их невозможно было принять
-   за резы. ============ */
+/* ============ SVG-карта кроя v6.19: ряды-укладки сверху вниз, после каждого
+   ряда — красная сплошная линия с подписью «рез» (сквозной рез поперёк
+   рулона) и межрядный зазор-обрезь. Детали внутри ряда вырезаются по
+   контуру; зоны обрези не имеют контуров — только светлая штриховка,
+   чтобы их невозможно было принять за резы. ============ */
 function rollSVG(roll,ri){
   const W=roll.width,total=roll.total,SIDE=roll.side||SIDE_GAP;
   const s=Math.min(760/total,340/W);
@@ -1262,9 +1244,9 @@ function rollSVG(roll,ri){
     }
     y+=bh+(bi<roll.bands.length-1?band.gapAfter*s:0);
   });
-  /* резы поперёк рулона: низ каждой полосы, включая конец полотна.
-     Линия реза — нижняя граница полосы: следующая полоса начинается сразу
-     после реза (у зебры — после межполосного зазора-обрези). */
+  /* резы поперёк рулона: низ каждого ряда, включая конец полотна.
+     Линия реза — нижняя граница ряда: следующий ряд начинается сразу
+     после реза (после межрядного зазора-обрези). */
   const seenCut={};
   const drawCut=cy=>{
     const k=Math.round(cy*100)/100;
@@ -1303,7 +1285,7 @@ function renderPrintArea(rolls){
     p1+='<div class="roll-title prn-hide">Рулон: '+esc(r.fabric.name||'Ткань')+' — ширина рулона '+fmtCm(r.width)+' см · деталей в раскладке: '+cnt+'</div>';
     if(r.hasRot)p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">↻ — деталь уложена повёрнутой на 90° (ткань без рисунка)</div>';
     else if(r.rotChecked)p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">Поворот проверен: прямая раскладка выгоднее.</div>';
-    p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">Резы — только поперёк рулона (сплошные красные линии). Детали вырезаются по контуру внутри полосы, штриховка — обрезь.</div>';
+    p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">После каждого ряда изделий — сквозной рез поперёк рулона (сплошные красные линии). Детали внутри ряда вырезаются по контуру, штриховка — обрезь.</div>';
     p1+='<div class="big-total prn-hide">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(ceilLen10(r.total))+' см</b> <span class="muted" style="font-size:13px">(раскладка: '+fmtCm(r.total)+' см)</span></div>';
     if(r.over.length){
       p1+='<div class="print-err">Не помещаются по полезной ширине рулона (рулон '+fmtCm(r.width)+' см минус по 2 см с каждой стороны = '+fmtCm(r.width-0.04)+' см; проверено и с поворотом, где он разрешён): '
