@@ -186,8 +186,9 @@
   #itemList .item-head,#fabricList .item-head{margin-bottom:4px;gap:6px}
   #itemList .item-head b,#fabricList .item-head b{font-size:13.5px}
   #itemList .item-card label,#fabricList .item-card label{margin:2px 0 1px;font-size:10px;letter-spacing:.02em}
+  /* 16 px в полях — иначе Safari на iPhone сам врубает зум при тапе в поле */
   #itemList .item-card input,#itemList .item-card select,
-  #fabricList .item-card input,#fabricList .item-card select{padding:5px 8px;font-size:14px;border-radius:7px;min-height:0}
+  #fabricList .item-card input,#fabricList .item-card select{padding:5px 8px;font-size:16px;border-radius:7px;min-height:0}
   #itemList .item-card .row-pair,#fabricList .item-card .row-pair{margin-top:3px!important}
   #itemList .item-card .row-pair>div,#fabricList .item-card .row-pair>div{min-width:calc(50% - 3px)}
   #itemList .item-card .btn.small,#fabricList .item-card .btn.small{padding:6px 12px;min-height:32px;font-size:13px;border-radius:7px}
@@ -391,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.12';
+const APP_VERSION='6.13';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -1334,7 +1335,7 @@ function renderFabrics(){
   c.querySelectorAll('[data-del-f]').forEach(b=>b.addEventListener('click',()=>{
     const id=b.dataset.delF,f=state.fabrics.find(x=>x.id===id);
     const used=state.items.some(i=>i.fabricId===id);
-    const msg=used?'Ткань «'+(f?f.name:'')+'» используется в изделиях текущего заказа. Всё равно удалить?':'Удалить ткань «'+(f?f.name:'')+'»?»';
+    const msg=used?'Ткань «'+(f?f.name:'')+'» используется в изделиях текущего заказа. Всё равно удалить?':'Удалить ткань «'+(f?f.name:'')+'»?';
     if(confirm(msg)){state.fabrics=state.fabrics.filter(x=>x.id!==id);renderFabrics();renderItems();saveDraft();}
   }));
 }
