@@ -391,7 +391,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.8';
+const APP_VERSION='6.12';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -835,16 +835,21 @@ function markInvalid(){
   });
 }
 
-/* ============ расчёт и раскладка v6.4 ============ */
-/* Модель раскроя:
-   1) горизонтальные резы (насквозь по всей ширине рулона) делят полотно на полосы;
-   2) вертикальные резы (насквозь по ширине полосы) делят полосу на колонки;
-   3) внутри колонки детали лежат стопкой, их отделяют резами по ширине колонки.
+/* ============ расчёт и раскладка v6.12 ============ */
+/* Модель раскроя v6.12 — последовательность полос-резов:
+   1) полотно делится сквозными резами поперёк рулона на полосы-укладки;
+   2) внутри полосы насквозь не режем: детали лежат столбиками и вырезаются
+      по контуру;
+   3) линия реза между соседними полосами — общая граница: зазор между
+      полосами не расходуется. Для зебры между полосами оставляется
+      технологический зазор 10 см (по памятке раскроя зебры).
    Если у ткани флажок «без рисунка», деталь можно класть повёрнутой на 90°.
    Раскладку даёт точный перебор (полосы → колонки → ориентации) с отсечениями
-   и безопасным запоминанием состояний; для очень больших заказов — откат на эвристики.
+   и запоминанием состояний; для очень больших заказов — откат на эвристики.
    При равной длине побеждает вариант без поворота. */
 const SIDE_GAP=0.02;
+/* зазор между полосами для зебры, м (памятка: 10 см между соседними изделиями) */
+const ZEBRA_BAND_GAP=0.10;
 /* метрики колонки: ширина = самая широкая деталь; высота = сумма длин плюс
    зазоры по высоте между деталями (максимальный gapH в колонке) */
 function colMetrics(ps){
@@ -860,35 +865,36 @@ function bandWidthOf(cols){
 }
 function bandLenOf(cols){let L=0;cols.forEach(c=>{if(c.h>L)L=c.h;});return L;}
 function bandGhOf(cols){let g=0;cols.forEach(c=>{if(c.gh>g)g=c.gh;});return g;}
-function layoutTotal(bands){
+/* полная длина полотна: сумма длин полос; рез между полосами — общая граница
+   и зазора не добавляет, кроме зебры (там межполосный зазор interGap) */
+function layoutTotal(bands,interGap){
   let t=0;
   bands.forEach((b,i)=>{
     t+=bandLenOf(b);
-    if(i<bands.length-1)t+=Math.max(bandGhOf(b),bandGhOf(bands[i+1]));
+    if(i<bands.length-1)t+=interGap;
   });
   return t;
 }
 /* сборка раскладки в формат карты кроя */
-function layoutBuild(bands,fabricW,SIDE){
+function layoutBuild(bands,fabricW,SIDE,interGap){
   const usable=fabricW-2*SIDE;
   let total=0;
   const out=bands.map((b,i)=>{
     const len=bandLenOf(b),left=usable-bandWidthOf(b);
     total+=len;
     let gapAfter=0;
-    if(i<bands.length-1){
-      gapAfter=Math.max(bandGhOf(b),bandGhOf(bands[i+1]));
+    if(i<bands.length-1&&interGap>0){
+      gapAfter=interGap;
       total+=gapAfter;
     }
     return{cols:b,len:len,left:left,gapAfter:gapAfter};
   });
   return{bands:out,total:total};
 }
-/* эвристическая укладка (запасной путь для огромных заказов и верхняя граница
-   для точного перебора). Для каждой детали пробуем: дописать в колонку,
-   открыть колонку в полосе, открыть полосу; выбираем вариант с минимальным
-   приростом общей длины. tiebreak: 'dense' — плотнее, 'loose' — свободнее. */
-function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak){
+/* эвристическая укладка v6.12. Для каждой детали пробуем: дописать в колонку,
+   открыть колонку в полосе, открыть полосу. Рез между полосами зазора
+   не добавляет (для зебры между полосами добавляется interGap). */
+function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
   const usable=fabricW-2*SIDE;
   const bands=[],dropped=[];
   const arr=pieces.slice().sort((a,b)=>{
@@ -901,6 +907,10 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak){
     if(allowRot&&p.rot)orients.push({w:p.l,l:p.w,rotated:true});
     const fits=orients.filter(o=>o.w<=usable+1e-9);
     if(!fits.length){dropped.push(p);return;}
+    const lens=bands.map(bandLenOf);
+    let base=lens.reduce((s,x)=>s+x,0);
+    if(bands.length>1)base+=(bands.length-1)*interGap;
+    const evalBand=(bi,nl)=>base-lens[bi]+nl;
     let best=null;
     fits.forEach(o=>{
       /* При повороте детали на 90° направления технологических зазоров
@@ -909,25 +919,28 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak){
         gapW:o.rotated?p.gapH:p.gapW,
         gapH:o.rotated?p.gapW:p.gapH,
         rotated:o.rotated};
-      const gapPrev=bands.length?Math.max(bandGhOf(bands[bands.length-1]),piece.gapH):0;
-      const candB={delta:o.l+gapPrev,free:usable-o.w,tie:tiebreak==='dense'?usable-o.w:-(usable-o.w),act:'band',piece:piece};
-      if(!best||candB.delta<best.delta-1e-9||(Math.abs(candB.delta-best.delta)<=1e-9&&candB.tie<best.tie-1e-9))best=candB;
+      /* новая полоса в конце */
+      {
+        const t=base+piece.l+(bands.length?interGap:0);
+        const free=usable-piece.w;
+        const cand={delta:t-base,free:free,tie:tiebreak==='dense'?free:-free,act:'band',piece:piece};
+        if(!best||cand.delta<best.delta-1e-9||(Math.abs(cand.delta-best.delta)<=1e-9&&cand.tie<best.tie-1e-9))best=cand;
+      }
       bands.forEach((b,bi)=>{
-        const oldLen=bandLenOf(b);
         b.forEach((c,ci)=>{
           const nc=colMetrics(c.pieces.concat([piece]));
           const test=b.slice();test[ci]=nc;
-          const W=bandWidthOf(test);
-          if(W>usable+1e-9)return;
-          const L=bandLenOf(test),free=usable-W;
-          const cand={delta:L-oldLen,free:free,tie:tiebreak==='dense'?free:-free,act:'app',bi:bi,ci:ci,piece:piece};
+          if(bandWidthOf(test)>usable+1e-9)return;
+          const t=evalBand(bi,Math.max(lens[bi],nc.h));
+          const free=usable-bandWidthOf(test);
+          const cand={delta:t-base,free:free,tie:tiebreak==='dense'?free:-free,act:'app',bi:bi,ci:ci,piece:piece};
           if(!best||cand.delta<best.delta-1e-9||(Math.abs(cand.delta-best.delta)<=1e-9&&cand.tie<best.tie-1e-9))best=cand;
         });
         const test2=b.concat([colMetrics([piece])]);
-        const W2=bandWidthOf(test2);
-        if(W2<=usable+1e-9){
-          const L2=bandLenOf(test2),free2=usable-W2;
-          const cand={delta:L2-oldLen,free:free2,tie:tiebreak==='dense'?free2:-free2,act:'newc',bi:bi,piece:piece};
+        if(bandWidthOf(test2)<=usable+1e-9){
+          const t=evalBand(bi,Math.max(lens[bi],piece.l));
+          const free=usable-bandWidthOf(test2);
+          const cand={delta:t-base,free:free,tie:tiebreak==='dense'?free:-free,act:'newc',bi:bi,piece:piece};
           if(!best||cand.delta<best.delta-1e-9||(Math.abs(cand.delta-best.delta)<=1e-9&&cand.tie<best.tie-1e-9))best=cand;
         }
       });
@@ -946,7 +959,7 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak){
       bands[best.bi].push(colMetrics([best.piece]));
     }
   });
-  return layoutBuild(bands,fabricW,SIDE);
+  return layoutBuild(bands,fabricW,SIDE,interGap);
 }
 /* ============ ТОЧНЫЙ перебор раскладки ============ */
 /* Перебирает все варианты: в какую полосу, в какую колонку и в какой ориентации
@@ -955,7 +968,7 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak){
    и запоминание полного состояния раскладки. Одинаковые по геометрии детали
    взаимозаменяемы — перебор по геометрии, номера возвращаются в конце.
    Лимиты по узлам и времени: при превышении возвращается лучшее найденное. */
-function packExact(pieces,fabricW,SIDE,startTotal){
+function packExact(pieces,fabricW,SIDE,startTotal,interGap){
   const usable=fabricW-2*SIDE;
   const NODE_LIMIT=250000,TIME_LIMIT=1200;
   const t0=Date.now();
@@ -990,14 +1003,14 @@ function packExact(pieces,fabricW,SIDE,startTotal){
     if(aborted)return;
     if(++nodes>NODE_LIMIT||(nodes%256===0&&Date.now()-t0>TIME_LIMIT)){aborted=true;return;}
     if(i>=n){
-      const t=layoutTotal(bands);
+      const t=layoutTotal(bands,interGap);
       if(t<bestTotal-1e-9){
         bestTotal=t;
         bestBands=bands.map(b=>b.map(c=>({w:c.w,h:c.h,gw:c.gw,gh:c.gh,pieces:c.pieces.slice()})));
       }
       return;
     }
-    const cur=layoutTotal(bands);
+    const cur=layoutTotal(bands,interGap);
     /* Длина уже построенных полос не уменьшается при добавлении деталей.
        Суммировать длины оставшихся деталей нельзя: они могут лечь рядом
        в одной полосе. Поэтому используем только безопасное отсечение. */
@@ -1054,19 +1067,26 @@ function packExact(pieces,fabricW,SIDE,startTotal){
       return{num:q.shift(),w:p.w,l:p.l,gapW:p.gapW,gapH:p.gapH,rotated:p.rotated};
     })
   })));
-  return layoutBuild(bands,fabricW,SIDE);
+  return layoutBuild(bands,fabricW,SIDE,interGap);
 }
 /* выбор раскладки: лучшая из эвристик как верхняя граница, затем точный
-   перебор, который ищет только строго лучше; при сбое — эвристика. */
+   перебор, который ищет только строго лучше; при сбое — эвристика.
+   Кандидат, в котором не все детали (не хватило поворота), всегда
+   проигрывает полному — иначе деталь молча выпадала бы из раскладки. */
 const EXACT_MAX_PIECES=26,EXACT_MAX_GROUPS=10;
 function packBest(pieces,fabricW,SIDE){
-  const cands=[packGreedy(pieces,fabricW,SIDE,false,'dense')];
+  const interGap=pieces.some(p=>p.zebra)?ZEBRA_BAND_GAP:0;
+  const cands=[packGreedy(pieces,fabricW,SIDE,false,'dense',interGap)];
   if(pieces.some(p=>p.rot)){
-    cands.push(packGreedy(pieces,fabricW,SIDE,true,'dense'));
-    cands.push(packGreedy(pieces,fabricW,SIDE,true,'loose'));
+    cands.push(packGreedy(pieces,fabricW,SIDE,true,'dense',interGap));
+    cands.push(packGreedy(pieces,fabricW,SIDE,true,'loose',interGap));
   }
+  const pieceCnt=r=>r.bands.reduce((s,b)=>s+b.cols.reduce((t,c)=>t+c.pieces.length,0),0);
   const rotCount=r=>r.bands.reduce((s,b)=>s+b.cols.reduce((t,c)=>t+c.pieces.filter(p=>p.rotated).length,0),0);
+  const full=pieces.length;
   cands.sort((a,b)=>{
+    const fa=pieceCnt(a)===full?0:1,fb=pieceCnt(b)===full?0:1;
+    if(fa!==fb)return fa-fb;
     if(Math.abs(a.total-b.total)>1e-9)return a.total-b.total;
     return rotCount(a)-rotCount(b);
   });
@@ -1074,8 +1094,8 @@ function packBest(pieces,fabricW,SIDE){
   const gset=new Set(pieces.map(p=>Math.round(p.w*1000)+'|'+Math.round(p.l*1000)+'|'+Math.round(p.gapW*1000)+'|'+Math.round(p.gapH*1000)));
   if(pieces.length<=EXACT_MAX_PIECES&&gset.size<=EXACT_MAX_GROUPS){
     let exact=null;
-    try{exact=packExact(pieces,fabricW,SIDE,heuristic.total);}catch(e){exact=null;}
-    if(exact)return exact;
+    try{exact=packExact(pieces,fabricW,SIDE,heuristic.total,interGap);}catch(e){exact=null;}
+    if(exact&&pieceCnt(exact)===full)return exact;
   }
   return heuristic;
 }
@@ -1112,10 +1132,6 @@ function calculate(){
   saveDraft();
   return rolls;
 }
-
-/* ============ SVG-карта кроя v6.4: полосы сверху вниз, внутри полосы —
-   колонки от правого края, внутри колонки детали стопкой.
-   Повёрнутые детали помечаются значком «↻». ============ */
 function pieceLabel(px,py,pw,ph,p){
   const cx=px+pw/2,mark=p.rotated?' ↻':'',sz=fmtCm(p.w)+' × '+fmtCm(p.l);
   if(pw>=24&&ph>=26){
@@ -1133,12 +1149,20 @@ function pieceLabel(px,py,pw,ph,p){
   }
   return '';
 }
+
+/* ============ SVG-карта кроя v6.12: полосы-укладки сверху вниз, после каждой
+   полосы — красная сплошная линия с подписью «рез» (сквозной рез поперёк
+   рулона). Внутри полосы детали вырезаются по контуру; зоны обрези не имеют
+   контуров — только светлая штриховка, чтобы их невозможно было принять
+   за резы. ============ */
 function rollSVG(roll,ri){
   const W=roll.width,total=roll.total,SIDE=roll.side||SIDE_GAP;
   const s=Math.min(760/total,340/W);
   const sw=W*s,sh=total*s;
   const cols=['#dce8f7','#e2f1dc','#faf0dc','#f2e3f5','#e0f2f1'];
+  const WASTE='url(#h'+ri+')';
   let el='<rect x="0" y="0" width="'+sw+'" height="'+sh+'" fill="#ffffff" stroke="#333" stroke-width="1.2"/>';
+  const bottoms=[];
   let y=0;
   roll.bands.forEach((band,bi)=>{
     const bh=band.len*s;
@@ -1152,46 +1176,57 @@ function rollSVG(roll,ri){
         el+='<rect x="'+px+'" y="'+py+'" width="'+pw+'" height="'+ph+'" fill="'+cols[p.num%cols.length]+'" stroke="#2b2b2b" stroke-width="1"/>';
         el+=pieceLabel(px,py,pw,ph,p);
         if(pi<col.pieces.length-1&&col.gh>0){
-          el+='<rect x="'+cx+'" y="'+(py+ph)+'" width="'+cw+'" height="'+(col.gh*s)+'" fill="#fff7e6" stroke="#c58b32" stroke-width="0.8" stroke-dasharray="3 2"/>';
+          el+='<rect x="'+cx+'" y="'+(py+ph)+'" width="'+cw+'" height="'+(col.gh*s)+'" fill="'+WASTE+'" stroke="none"/>';
         }
         py+=ph+(pi<col.pieces.length-1?col.gh*s:0);
       });
       if(ci<band.cols.length-1){
         const gap=Math.max(col.gw,band.cols[ci+1].gw)*s;
         if(gap>0){
-          el+='<rect x="'+(cx-gap)+'" y="'+y+'" width="'+gap+'" height="'+bh+'" fill="#fff7e6" stroke="#c58b32" stroke-width="0.8" stroke-dasharray="3 2"/>';
+          el+='<rect x="'+(cx-gap)+'" y="'+y+'" width="'+gap+'" height="'+bh+'" fill="'+WASTE+'" stroke="none"/>';
         }
         x=cx-gap;
       }else x=cx;
     });
     const freeW=x-SIDE*s;
     if(freeW>1e-9){
-      el+='<rect x="'+(SIDE*s)+'" y="'+y+'" width="'+freeW+'" height="'+bh+'" fill="url(#h'+ri+')" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
+      el+='<rect x="'+(SIDE*s)+'" y="'+y+'" width="'+freeW+'" height="'+bh+'" fill="'+WASTE+'" stroke="none"/>';
       if(freeW>=16&&bh>=40){
         const fx=(SIDE*s+freeW/2),fy=y+bh/2;
-        el+='<text x="'+fx+'" y="'+fy+'" font-size="9" text-anchor="middle" fill="#777" transform="rotate(-90 '+fx+' '+fy+')">остаток '+fmtCm(band.left)+' см</text>';
+        el+='<text x="'+fx+'" y="'+fy+'" font-size="9" text-anchor="middle" fill="#777" transform="rotate(-90 '+fx+' '+fy+')">обрезь '+fmtCm(band.left)+' см</text>';
       }
     }
-    el+='<rect x="0" y="'+y+'" width="'+(SIDE*s)+'" height="'+bh+'" fill="#fff7e6" stroke="#c58b32" stroke-width="0.8" stroke-dasharray="3 2"/>';
-    if(bi<roll.bands.length-1){
-      if(band.gapAfter>0){
-        el+='<rect x="0" y="'+(y+bh)+'" width="'+sw+'" height="'+(band.gapAfter*s)+'" fill="#fff7e6" stroke="#c58b32" stroke-width="0.8" stroke-dasharray="3 2"/>';
-      }else{
-        el+='<line x1="0" y1="'+(y+bh)+'" x2="'+sw+'" y2="'+(y+bh)+'" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="4 3"/>';
-      }
+    el+='<rect x="0" y="'+y+'" width="'+(SIDE*s)+'" height="'+bh+'" fill="'+WASTE+'" stroke="none"/>';
+    bottoms.push(y+bh);
+    if(bi<roll.bands.length-1&&band.gapAfter>0){
+      el+='<rect x="0" y="'+(y+bh)+'" width="'+sw+'" height="'+(band.gapAfter*s)+'" fill="'+WASTE+'" stroke="none"/>';
     }
     y+=bh+(bi<roll.bands.length-1?band.gapAfter*s:0);
   });
-  let ticks='';
+  /* резы поперёк рулона: низ каждой полосы, включая конец полотна.
+     Линия реза — нижняя граница полосы: следующая полоса начинается сразу
+     после реза (у зебры — после межполосного зазора-обрези). */
+  const seenCut={};
+  const drawCut=cy=>{
+    const k=Math.round(cy*100)/100;
+    if(seenCut[k])return;seenCut[k]=1;
+    el+='<line x1="0" y1="'+cy+'" x2="'+sw+'" y2="'+cy+'" stroke="#d64545" stroke-width="1.6"/>';
+    el+='<text x="'+(sw-4)+'" y="'+(cy-4)+'" font-size="9" text-anchor="end" fill="#d64545">рез</text>';
+  };
+  bottoms.forEach(drawCut);
+    let ticks='';
   for(let t=0;t<=total+1e-9;t+=0.5){
     const ty=t*s;
     ticks+='<line x1="-4" y1="'+ty+'" x2="0" y2="'+ty+'" stroke="#666" stroke-width="0.6"/>';
     if(Math.abs(t-Math.round(t))<1e-9)ticks+='<text x="-6" y="'+(ty+3)+'" font-size="8" text-anchor="end" fill="#666">'+fmt(t*100)+'</text>';
   }
   const wlab='<text x="'+(sw/2)+'" y="-6" font-size="10" text-anchor="middle" fill="#555">ширина рулона '+fmtCm(W)+' см</text>';
-  return '<svg viewBox="-34 -16 '+(sw+40)+' '+(sh+22)+'" style="width:100%;height:auto;display:block">'
+  const legY=sh+16;
+  const legend='<line x1="-32" y1="'+legY+'" x2="-14" y2="'+legY+'" stroke="#d64545" stroke-width="1.6"/>'
+    +'<text x="-10" y="'+(legY+3.5)+'" font-size="9" fill="#555">рез поперёк рулона · штриховка — обрезь, детали вырезаются по контуру</text>';
+  return '<svg viewBox="-34 -16 '+(sw+40)+' '+(sh+40)+'" style="width:100%;height:auto;display:block">'
     +'<defs><pattern id="h'+ri+'" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f5f5f5"/><line x1="0" y1="0" x2="0" y2="6" stroke="#d0d0d0" stroke-width="1"/></pattern></defs>'
-    +el+ticks+wlab+'</svg>';
+    +el+ticks+wlab+legend+'</svg>';
 }
 
 /* ============ вывод листов (все размеры в см) ============ */
@@ -1209,6 +1244,7 @@ function renderPrintArea(rolls){
     p1+='<div class="roll-title prn-hide">Рулон: '+esc(r.fabric.name||'Ткань')+' — ширина рулона '+fmtCm(r.width)+' см · деталей в раскладке: '+cnt+'</div>';
     if(r.hasRot)p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">↻ — деталь уложена повёрнутой на 90° (ткань без рисунка)</div>';
     else if(r.rotChecked)p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">Поворот проверен: прямая раскладка выгоднее.</div>';
+    p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">Резы — только поперёк рулона (сплошные красные линии). Детали вырезаются по контуру внутри полосы, штриховка — обрезь.</div>';
     p1+='<div class="big-total prn-hide">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(r.total)+' см</b></div>';
     if(r.over.length){
       p1+='<div class="print-err">Не помещаются по полезной ширине рулона (рулон '+fmtCm(r.width)+' см минус по 2 см с каждой стороны = '+fmtCm(r.width-0.04)+' см; проверено и с поворотом, где он разрешён): '
@@ -1298,7 +1334,7 @@ function renderFabrics(){
   c.querySelectorAll('[data-del-f]').forEach(b=>b.addEventListener('click',()=>{
     const id=b.dataset.delF,f=state.fabrics.find(x=>x.id===id);
     const used=state.items.some(i=>i.fabricId===id);
-    const msg=used?'Ткань «'+(f?f.name:'')+'» используется в изделиях текущего заказа. Всё равно удалить?':'Удалить ткань «'+(f?f.name:'')+'»?';
+    const msg=used?'Ткань «'+(f?f.name:'')+'» используется в изделиях текущего заказа. Всё равно удалить?':'Удалить ткань «'+(f?f.name:'')+'»?»';
     if(confirm(msg)){state.fabrics=state.fabrics.filter(x=>x.id!==id);renderFabrics();renderItems();saveDraft();}
   }));
 }
@@ -1373,7 +1409,6 @@ function renderOrdersList(){
     c.innerHTML='<div class="muted">'+(query?'По запросу ничего не найдено. Очистите поиск или расширьте период.':'В выбранном периоде заказов нет. Расширьте период списком «Период» выше или создайте новый заказ.')+'</div>';
     return;
   }
-
   c.innerHTML='';
   list.forEach(o=>{
     const pend=!o.synced,st=o.status||{};
