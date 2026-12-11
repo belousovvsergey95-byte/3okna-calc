@@ -1152,6 +1152,9 @@ async function fixTotals(rolls){
   });
   state.totals={rate:rd.rate,rateDate:rd.date,rateStale:!!rd.stale,rows:rows,fixedAt:Date.now()};
   saveDraft();
+  /* курс и суммы зафиксированы — только теперь автосохраняем заказ,
+     иначе он уходит в базу без блока стоимости */
+  saveOrder(true);
   renderPrintArea(rolls);
 }
 function calculate(fixMoney){
@@ -1841,10 +1844,9 @@ function init(){
   });
   document.getElementById('btnCalc').addEventListener('click',()=>{
     showTab('workspace');
-    const rolls=calculate(true);
-    /* автосохранение после успешного расчёта: заказ с зафиксированными
-       суммами сразу уходит в общую базу */
-    if(rolls)saveOrder(true);
+    /* сохранение происходит внутри fixTotals, когда курс и суммы
+       уже зафиксированы */
+    calculate(true);
   });
   document.getElementById('btnPDF').addEventListener('click',downloadPDF);
   document.getElementById('btnNew').addEventListener('click',newOrder);
