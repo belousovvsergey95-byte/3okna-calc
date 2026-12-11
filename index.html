@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.16';
+const APP_VERSION='6.17';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -867,8 +867,8 @@ function markInvalid(){
   });
 }
 
-/* ============ расчёт и раскладка v6.16 ============ */
-/* Модель раскроя v6.16 — последовательность полос-резов:
+/* ============ расчёт и раскладка v6.17 ============ */
+/* Модель раскроя v6.17 — последовательность полос-резов:
    1) полотно делится сквозными резами поперёк рулона на полосы-укладки;
    2) внутри полосы насквозь не режем: детали лежат столбиками и вырезаются
       по контуру;
@@ -880,7 +880,9 @@ function markInvalid(){
    и запоминанием состояний; для очень больших заказов — откат на эвристики.
    При равной длине побеждает вариант без поворота.
    Итоговая длина ткани выводится округлённой вверх до полных 10 см
-   (см. ceilLen10), стоимость считается от округлённой длины. */
+   (см. ceilLen10), стоимость считается от округлённой длины.
+   Кнопка «Рассчитать» после успешного расчёта автоматически сохраняет заказ
+   в общую базу (см. обработчик btnCalc). */
 const SIDE_GAP=0.02;
 /* зазор между полосами для зебры, м (памятка: 10 см между соседними изделиями) */
 const ZEBRA_BAND_GAP=0.10;
@@ -925,7 +927,7 @@ function layoutBuild(bands,fabricW,SIDE,interGap){
   });
   return{bands:out,total:total};
 }
-/* эвристическая укладка v6.16. Для каждой детали пробуем: дописать в колонку,
+/* эвристическая укладка v6.17. Для каждой детали пробуем: дописать в колонку,
    открыть колонку в полосе, открыть полосу. Рез между полосами зазора
    не добавляет (для зебры между полосами добавляется interGap). */
 function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
@@ -1204,7 +1206,7 @@ function pieceLabel(px,py,pw,ph,p){
   return '';
 }
 
-/* ============ SVG-карта кроя v6.16: полосы-укладки сверху вниз, после каждой
+/* ============ SVG-карта кроя v6.17: полосы-укладки сверху вниз, после каждой
    полосы — красная сплошная линия с подписью «рез» (сквозной рез поперёк
    рулона). Внутри полосы детали вырезаются по контуру; зоны обрези не имеют
    контуров — только светлая штриховка, чтобы их невозможно было принять
@@ -1682,7 +1684,7 @@ function renderYearReport(){
   body.innerHTML=html;
 }
 
-function saveOrder(){
+function saveOrder(quiet){
   if(!workspaceVisible()&&!state.items.length){
     flash('Сначала создайте заказ — нажмите «Новый заказ»');
     return;
@@ -1708,7 +1710,9 @@ function saveOrder(){
   }
   localStorage.setItem(LS_ORD,JSON.stringify(list));
   renderOrdersList();saveDraft();
-  flash('Сохраняю в общую базу…');
+  /* при автосохранении после расчёта подтверждение приходит от syncPush
+     («Сохранено в общую базу: …»), поэтому промежуточное не показываем */
+  if(!quiet)flash('Сохраняю в общую базу…');
   syncPush(orderObj);
 }
 function openOrder(id){
@@ -1824,7 +1828,7 @@ function init(){
     state.fabrics.forEach(f=>{f.rot=v;});
     renderFabrics();saveDraft();
   });
-  document.getElementById('btnSave2').addEventListener('click',saveOrder);
+  document.getElementById('btnSave2').addEventListener('click',()=>saveOrder(false));
   document.getElementById('btnDraft').addEventListener('click',()=>{
     const d=loadDraft();
     if(!d||!d.items||!d.items.length){flash('Черновик пуст');return;}
@@ -1837,7 +1841,10 @@ function init(){
   });
   document.getElementById('btnCalc').addEventListener('click',()=>{
     showTab('workspace');
-    calculate(true);
+    const rolls=calculate(true);
+    /* автосохранение после успешного расчёта: заказ с зафиксированными
+       суммами сразу уходит в общую базу */
+    if(rolls)saveOrder(true);
   });
   document.getElementById('btnPDF').addEventListener('click',downloadPDF);
   document.getElementById('btnNew').addEventListener('click',newOrder);
