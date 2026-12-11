@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.15';
+const APP_VERSION='6.16';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -412,6 +412,9 @@ function fmt(n){if(!isFinite(n))return'—';let r=parseFloat(n.toPrecision(12));
 /* деньги: два знака после запятой, без хвостов */
 function money(n){if(!(isFinite(n)))return'—';return n.toFixed(2).replace('.',',');}
 function fmtCm(m){return fmt(m*100);}
+/* округление длины ткани вверх до полных 10 см: 165 → 170, 161 → 170,
+   кратные 10 (160) остаются как есть */
+function ceilLen10(m){if(!isFinite(m))return m;const cm=Math.round(m*100);return Math.ceil((cm-1e-9)/10)*10/100;}
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function fmtDate(ds){if(!ds)return fmtDate(todayStr());const p=ds.split('-');return p.length===3?p[2]+'.'+p[1]+'.'+p[0]:ds;}
 function fmtDateTime(ts){if(!ts)return'';const d=new Date(ts),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
@@ -864,8 +867,8 @@ function markInvalid(){
   });
 }
 
-/* ============ расчёт и раскладка v6.14 ============ */
-/* Модель раскроя v6.14 — последовательность полос-резов:
+/* ============ расчёт и раскладка v6.16 ============ */
+/* Модель раскроя v6.16 — последовательность полос-резов:
    1) полотно делится сквозными резами поперёк рулона на полосы-укладки;
    2) внутри полосы насквозь не режем: детали лежат столбиками и вырезаются
       по контуру;
@@ -875,7 +878,9 @@ function markInvalid(){
    Если у ткани флажок «без рисунка», деталь можно класть повёрнутой на 90°.
    Раскладку даёт точный перебор (полосы → колонки → ориентации) с отсечениями
    и запоминанием состояний; для очень больших заказов — откат на эвристики.
-   При равной длине побеждает вариант без поворота. */
+   При равной длине побеждает вариант без поворота.
+   Итоговая длина ткани выводится округлённой вверх до полных 10 см
+   (см. ceilLen10), стоимость считается от округлённой длины. */
 const SIDE_GAP=0.02;
 /* зазор между полосами для зебры, м (памятка: 10 см между соседними изделиями) */
 const ZEBRA_BAND_GAP=0.10;
@@ -920,7 +925,7 @@ function layoutBuild(bands,fabricW,SIDE,interGap){
   });
   return{bands:out,total:total};
 }
-/* эвристическая укладка v6.14. Для каждой детали пробуем: дописать в колонку,
+/* эвристическая укладка v6.16. Для каждой детали пробуем: дописать в колонку,
    открыть колонку в полосе, открыть полосу. Рез между полосами зазора
    не добавляет (для зебры между полосами добавляется interGap). */
 function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
@@ -1129,15 +1134,16 @@ function packBest(pieces,fabricW,SIDE){
   return heuristic;
 }
 /* фиксация стоимости: вызывается после «Рассчитать». Считает по каждой ткани
-   длину отреза (м), сумму в долларах (длина × цена $/м ткани) и сумму в
-   рублях по курсу ЦБ на день расчёта. Записывается в state.totals и дальше
-   живёт в заказе: при просмотре и в PDF показываются зафиксированные суммы. */
+   длину отреза (м, округлённую вверх до полных 10 см), сумму в долларах
+   (округлённая длина × цена $/м ткани) и сумму в рублях по курсу ЦБ
+   на день расчёта. Записывается в state.totals и дальше живёт в заказе:
+   при просмотре и в PDF показываются зафиксированные суммы. */
 async function fixTotals(rolls){
   const rd=await getUsdRate();
   const rows=rolls.map(r=>{
     const f=r.fabric||{};
     const price=parseNum(f.price_usd);
-    const lenM=r.total;
+    const lenM=ceilLen10(r.total);
     const usd=(price>0)?lenM*price:NaN;
     const rub=(price>0&&rd.rate>0)?usd*rd.rate:NaN;
     return{fabricId:f.id||'',name:f.name||'Ткань',lenM:lenM,priceUsd:price,usd:usd,rub:rub};
@@ -1198,7 +1204,7 @@ function pieceLabel(px,py,pw,ph,p){
   return '';
 }
 
-/* ============ SVG-карта кроя v6.14: полосы-укладки сверху вниз, после каждой
+/* ============ SVG-карта кроя v6.16: полосы-укладки сверху вниз, после каждой
    полосы — красная сплошная линия с подписью «рез» (сквозной рез поперёк
    рулона). Внутри полосы детали вырезаются по контуру; зоны обрези не имеют
    контуров — только светлая штриховка, чтобы их невозможно было принять
@@ -1293,7 +1299,7 @@ function renderPrintArea(rolls){
     if(r.hasRot)p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">↻ — деталь уложена повёрнутой на 90° (ткань без рисунка)</div>';
     else if(r.rotChecked)p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">Поворот проверен: прямая раскладка выгоднее.</div>';
     p1+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">Резы — только поперёк рулона (сплошные красные линии). Детали вырезаются по контуру внутри полосы, штриховка — обрезь.</div>';
-    p1+='<div class="big-total prn-hide">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(r.total)+' см</b></div>';
+    p1+='<div class="big-total prn-hide">НЕОБХОДИМАЯ ДЛИНА ТКАНИ: <b>'+fmtCm(ceilLen10(r.total))+' см</b> <span class="muted" style="font-size:13px">(раскладка: '+fmtCm(r.total)+' см)</span></div>';
     if(r.over.length){
       p1+='<div class="print-err">Не помещаются по полезной ширине рулона (рулон '+fmtCm(r.width)+' см минус по 2 см с каждой стороны = '+fmtCm(r.width-0.04)+' см; проверено и с поворотом, где он разрешён): '
         +r.over.map(o=>'№'+o.num+' — заготовка '+fmtCm(o.w)+' × '+fmtCm(o.l)+' см').join('; ')
@@ -1319,7 +1325,7 @@ function renderPrintArea(rolls){
   });
   p2+='</tbody></table></div>';
   p2+='<h3>Итого к заказу</h3><h4>Ткань (по рулонам)</h4><div class="table-wrap"><table class="spec small"><thead><tr><th>Ткань</th><th>Необходимая длина, см</th></tr></thead><tbody>';
-  rolls.forEach(r=>{p2+='<tr><td>'+esc(r.fabric.name||'Ткань')+'</td><td>'+fmtCm(r.total)+'</td></tr>';});
+  rolls.forEach(r=>{p2+='<tr><td>'+esc(r.fabric.name||'Ткань')+'</td><td>'+fmtCm(ceilLen10(r.total))+'</td></tr>';});
   p2+='</tbody></table></div>';
   /* ============ стоимость отрезов (зафиксированная) ============ */
   const t=state.totals;
