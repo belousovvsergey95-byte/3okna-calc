@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.14';
+const APP_VERSION='6.15';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -804,14 +804,14 @@ function computeParts(it){
     parts.push({name:'Короб UNI',len:W,qty:1});
     parts.push({name:'Нижняя планка',len:W-0.015,qty:1});
     parts.push({name:'Направляющие плоские UNI',len:H-0.04,qty:2});
-    fabW=W-0.015;fabL=H+0.10;gapW=0.02;gapH=0.02;
+    fabW=W-0.015;fabL=H+0.15;gapW=0.02;gapH=0.02;
   }else if(t==='uni2'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
     parts.push({name:'Планка нижняя стальная',len:W-0.015,qty:1});
     parts.push({name:'Доп. профиль высокий',len:W,qty:1});
     parts.push({name:'Короб UNI',len:W,qty:1});
     parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
-    fabW=W-0.015;fabL=H+0.10;gapW=0.02;gapH=0.02;
+    fabW=W-0.015;fabL=H+0.15;gapW=0.02;gapH=0.02;
   }else if(t==='zebra'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
     parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
