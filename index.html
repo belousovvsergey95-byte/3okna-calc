@@ -153,6 +153,8 @@
     padding:4px 2px;
   }
   .bottom-bar .btn{min-width:170px}
+  .bottom-bar{align-items:center}
+  .chk-bar{margin:0 10px 0 0;font-size:14px}
   #loginOverlay{
     position:fixed;inset:0;background:var(--bg);z-index:100;
     display:flex;align-items:center;justify-content:center;padding:20px;
@@ -194,8 +196,6 @@
   #itemList .item-head>span{display:inline-flex;align-items:center}
   #btnAddFabric,#btnAddItem{padding:6px 12px;font-size:13.5px;min-height:32px;border-radius:8px}
   #itemList .item-card .muted,#fabricList .item-card .muted{font-size:12.5px}
-  #fabricList .item-card .chk{font-size:11.5px;margin-top:2px}
-  #fabricList .item-card .chk input{width:14px;height:14px}
   @media print{
     :root{
       --bg:#fff;--card:#fff;--card-alt:#fff;
@@ -276,7 +276,6 @@
   </div>
   <nav class="menu">
     <button class="btn" id="btnNew">Новый заказ</button>
-    <button class="btn" id="btnSave">Сохранить заказ</button>
     <button class="btn" id="btnOrders">Заказы</button>
     <button class="btn" id="btnReport" hidden>Отчёт</button>
     <button class="btn" id="btnYearReport" hidden>Годовой отчёт</button>
@@ -364,8 +363,10 @@
   <section class="card workspace" id="secMsg" hidden><div id="msg"></div></section>
 
   <div class="bottom-bar workspace" id="bottomBar" hidden>
+    <label class="chk chk-bar"><input type="checkbox" id="chkRot"> Поворот деталей (ткань без рисунка)</label>
     <button class="btn primary" id="btnCalc">Рассчитать</button>
     <button class="btn primary" id="btnPDF">Скачать PDF</button>
+    <button class="btn" id="btnSave2">Сохранить</button>
   </div>
 </main>
 
@@ -389,7 +390,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.5';
+const APP_VERSION='6.7';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -899,7 +900,7 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak){
         gapW:o.rotated?p.gapH:p.gapW,
         gapH:o.rotated?p.gapW:p.gapH,
         rotated:o.rotated};
-      const gapPrev=bands.length?Math.max(bandGhOf(bands[bands.length-1]),p.gapH):0;
+      const gapPrev=bands.length?Math.max(bandGhOf(bands[bands.length-1]),piece.gapH):0;
       const candB={delta:o.l+gapPrev,free:usable-o.w,tie:tiebreak==='dense'?usable-o.w:-(usable-o.w),act:'band',piece:piece};
       if(!best||candB.delta<best.delta-1e-9||(Math.abs(candB.delta-best.delta)<=1e-9&&candB.tie<best.tie-1e-9))best=candB;
       bands.forEach((b,bi)=>{
@@ -923,7 +924,10 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak){
       });
     });
     if(!best){fits.sort((a,b)=>a.l-b.l);const o=fits[0];
-      bands.push([colMetrics([{num:p.num,w:o.w,l:o.l,gapW:p.gapW,gapH:p.gapH,rotated:o.rotated}])]);
+      bands.push([colMetrics([{num:p.num,w:o.w,l:o.l,
+        gapW:o.rotated?p.gapH:p.gapW,
+        gapH:o.rotated?p.gapW:p.gapH,
+        rotated:o.rotated}])]);
     }else if(best.act==='band'){
       bands.push([colMetrics([best.piece])]);
     }else if(best.act==='app'){
@@ -1181,7 +1185,6 @@ function rollSVG(roll,ri){
     +el+ticks+wlab+'</svg>';
 }
 
-
 /* ============ вывод листов (все размеры в см) ============ */
 function renderPrintArea(rolls){
   const pa=document.getElementById('printArea');
@@ -1260,6 +1263,8 @@ function renderPrintArea(rolls){
 /* ============ отрисовка редактора (ввод в см) ============ */
 function renderFabrics(){
   const c=document.getElementById('fabricList');c.innerHTML='';
+  const chk=document.getElementById('chkRot');
+  if(chk)chk.checked=state.fabrics.some(f=>f.rot);
   if(!state.fabrics.length){c.innerHTML='<div class="muted">Тканей в этом заказе пока нет — добавьте первую кнопкой ниже.</div>';return;}
   state.fabrics.forEach((f,idx)=>{
     const wv=isFinite(f.width)?fmt(f.width*100):'';
@@ -1267,7 +1272,6 @@ function renderFabrics(){
     div.innerHTML='<div class="row" style="align-items:flex-end">'
       +'<div style="flex:2"><label>Название ткани</label><input type="text" data-f="'+idx+'" data-k="name" value="'+esc(f.name)+'" placeholder="Например, Зебра серая"></div>'
       +'<div style="flex:1"><label>Ширина рулона, см</label><input type="text" inputmode="decimal" list="stdWidths" data-f="'+idx+'" data-k="width" value="'+wv+'" placeholder="280"></div>'
-      +'<div style="flex:1.4"><label>Без рисунка</label><span class="chk"><input type="checkbox" data-f="'+idx+'" data-k="rot"'+(f.rot?' checked':'')+'> можно поворачивать детали</span></div>'
       +'<div style="flex:0;min-width:auto"><label>&nbsp;</label><button class="btn danger small icon-del" data-del-f="'+f.id+'" title="Удалить" aria-label="Удалить ткань">'+TRASH_SVG+'</button></div>'
       +'</div>';
     c.appendChild(div);
@@ -1275,8 +1279,7 @@ function renderFabrics(){
   c.querySelectorAll('input[data-f]').forEach(inp=>{
     const handler=()=>{
       const f=state.fabrics[+inp.dataset.f],k=inp.dataset.k;
-      if(k==='rot')f.rot=inp.checked;
-      else if(k==='width')f.width=parseNum(inp.value)/100;
+      if(k==='width')f.width=parseNum(inp.value)/100;
       else f[k]=inp.value;
       saveDraft();
     };
@@ -1676,18 +1679,27 @@ function init(){
   document.getElementById('orderDate').value=state.date||todayStr();
   document.getElementById('orderName').addEventListener('input',e=>{state.name=e.target.value;saveDraft();});
   document.getElementById('orderDate').addEventListener('change',e=>{state.date=e.target.value;saveDraft();});
-  document.getElementById('btnAddFabric').addEventListener('click',()=>{state.fabrics.push({id:uid(),name:'',width:NaN,rot:false});renderFabrics();renderItems();saveDraft();});
+  document.getElementById('btnAddFabric').addEventListener('click',()=>{
+    const chk=document.getElementById('chkRot');
+    state.fabrics.push({id:uid(),name:'',width:NaN,rot:chk?chk.checked:false});
+    renderFabrics();renderItems();saveDraft();
+  });
   document.getElementById('btnAddItem').addEventListener('click',()=>{
     const prev=state.items[state.items.length-1]||{};
     state.items.push({id:uid(),type:prev.type||'',w:NaN,h:NaN,fabricId:prev.fabricId||'',chain:''});
     renderItems();saveDraft();
   });
+  document.getElementById('chkRot').addEventListener('change',e=>{
+    const v=e.target.checked;
+    state.fabrics.forEach(f=>{f.rot=v;});
+    renderFabrics();saveDraft();
+  });
+  document.getElementById('btnSave2').addEventListener('click',saveOrder);
   document.getElementById('btnCalc').addEventListener('click',()=>{
     showTab('workspace');
     calculate();
   });
   document.getElementById('btnPDF').addEventListener('click',downloadPDF);
-  document.getElementById('btnSave').addEventListener('click',saveOrder);
   document.getElementById('btnNew').addEventListener('click',newOrder);
   document.getElementById('btnOrders').addEventListener('click',()=>{
     const showing=!document.getElementById('secOrders').hidden;
