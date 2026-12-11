@@ -276,6 +276,7 @@
   </div>
   <nav class="menu">
     <button class="btn" id="btnNew">Новый заказ</button>
+    <button class="btn" id="btnDraft" hidden>Черновик</button>
     <button class="btn" id="btnOrders">Заказы</button>
     <button class="btn" id="btnReport" hidden>Отчёт</button>
     <button class="btn" id="btnYearReport" hidden>Годовой отчёт</button>
@@ -390,7 +391,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.7';
+const APP_VERSION='6.8';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -516,7 +517,15 @@ function ordersInPeriod(list,mode){
 }
 
 function loadOrders(){try{return JSON.parse(localStorage.getItem(LS_ORD))||[];}catch(e){return[];}}
-function saveDraft(){try{localStorage.setItem(LS_DRAFT,JSON.stringify(state));}catch(e){}}
+function saveDraft(){
+  try{localStorage.setItem(LS_DRAFT,JSON.stringify(state));}catch(e){}
+  updateDraftBtn();
+}
+function updateDraftBtn(){
+  const d=loadDraft();
+  const b=document.getElementById('btnDraft');
+  if(b)b.hidden=!(d&&d.items&&d.items.length);
+}
 function loadDraft(){try{const d=JSON.parse(localStorage.getItem(LS_DRAFT));if(d&&d.items)return d;}catch(e){}return null;}
 function loadPDel(){try{const a=JSON.parse(localStorage.getItem(LS_PDEL));return Array.isArray(a)?a:[];}catch(e){return[];}}
 function savePDel(a){try{localStorage.setItem(LS_PDEL,JSON.stringify(a));}catch(e){}}
@@ -1595,7 +1604,7 @@ function openOrder(id){
   calculate();
 }
 function newOrder(){
-  if(workspaceVisible()&&state.items.length&&!confirm('Создать новый заказ? Изделия текущего (несохранённого) заказа будут потеряны.'))return;
+  if(state.items.length&&!confirm('Создать новый заказ? Изделия текущего (несохранённого) заказа будут потеряны.'))return;
   state={orderId:null,name:'',date:todayStr(),fabrics:[],items:[]};
   document.getElementById('orderName').value='';
   document.getElementById('orderDate').value=state.date;
@@ -1675,6 +1684,7 @@ function init(){
 
   const draft=loadDraft();
   if(draft){state=draft;if(!Array.isArray(state.fabrics))state.fabrics=[];}
+  updateDraftBtn();
   document.getElementById('orderName').value=state.name||'';
   document.getElementById('orderDate').value=state.date||todayStr();
   document.getElementById('orderName').addEventListener('input',e=>{state.name=e.target.value;saveDraft();});
@@ -1695,6 +1705,16 @@ function init(){
     renderFabrics();saveDraft();
   });
   document.getElementById('btnSave2').addEventListener('click',saveOrder);
+  document.getElementById('btnDraft').addEventListener('click',()=>{
+    const d=loadDraft();
+    if(!d||!d.items||!d.items.length){flash('Черновик пуст');return;}
+    state={orderId:d.orderId||null,name:d.name||'',date:d.date||todayStr(),fabrics:d.fabrics||[],items:d.items};
+    document.getElementById('orderName').value=state.name;
+    document.getElementById('orderDate').value=state.date;
+    showTab('workspace');
+    renderFabrics();renderItems();
+    flash('Черновик открыт');
+  });
   document.getElementById('btnCalc').addEventListener('click',()=>{
     showTab('workspace');
     calculate();
