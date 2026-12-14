@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.25';
+const APP_VERSION='6.30';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -401,6 +401,65 @@ const PRICE={uni:500,uni2:500,zebra:500,zebra2:500,otves:200};
 const CORE_USD=1.5;
 const SHORT={uni:'UNI',uni2:'UNI II',zebra:'Зебра',zebra2:'Зебра II',otves:'Отвес'};
 const TRASH_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
+
+/* ============ длина хлыстов (штучный учёт материалов) ============ */
+/* Материалы приходят хлыстами фиксированной длины.
+   Обычные материалы: хлыстов на заказ = округление вверх от ОБЩЕГО
+   метража материала по заказу (вариант Б): обрезь хранится
+   и дорезается в следующих заказах, поэтому 4 куска по 56,5 см —
+   это 1 хлыст 3 м, а не 4.
+   Сдвоенные материалы (направляющие): мастер берёт ПАРУ хлыстов,
+   соединяет их и режет поперёк пары — один проход даёт 2 детали
+   на изделие. Это экономия времени и точность, а не материала:
+   с каждого хлыста пары уходит по одной детали. Считаются РЕЗЫ:
+   один рез = 2 детали; в один хлыст пары помещаются резы, чья сумма
+   длин не превышает длину хлыста; резы разных длин можно совмещать
+   в одном хлысте. Число занятых хлыстов × 2 = «Итого, хлыстов» —
+   всегда чётное. Обрезь на заказ списывается целиком. */
+const PIECE_LEN={
+  'Труба алюминиевая 19 мм':3,
+  'Короб UNI':3,
+  'Короб белый UNI':3,
+  'Нижняя планка':3,
+  'Планка нижняя стальная':3,
+  'Доп. профиль высокий':3,
+  'Доп. профиль высокий универсальный UNI':3,
+  'Направляющие плоские UNI':4,
+  'Направляющая тип «С» UNI':4,
+  'Отвес':4,
+  'Отвес нижний для зебры UNI 10 мм':4
+};
+/* материалы со сдвоенным резом: две детали на изделие получаются
+   одним проходом пилы по паре хлыстов */
+const PIECE_DUAL={'Направляющие плоские UNI':true,'Направляющая тип «С» UNI':true};
+/* сколько целых хлыстов уходит на общий метраж заказа (обычные материалы) */
+function barsFor(totalLen,barLen){
+  if(!(barLen>0)||!(totalLen>0))return 0;
+  return Math.ceil((totalLen-1e-9)/barLen);
+}
+/* Сдвоенный рез: хлысты считаются ПАРАМИ. Один рез поперёк пары даёт
+   2 детали одной длины; в один хлыст пары помещаются резы, чья сумма
+   длин не превышает длину хлыста. Резы раскладываются от длинных
+   к коротким (FFD), пар берётся по числу занятых хлыстов. */
+function dualBarsFor(byLen,barLen){
+  const cuts=[];
+  byLen.forEach((qty,len)=>{
+    const n=Math.ceil((qty-1e-9)/2);
+    for(let i=0;i<n;i++)cuts.push(len);
+  });
+  cuts.sort((a,b)=>b-a);
+  const bins=[];
+  cuts.forEach(L=>{
+    if(!(L>0))return;
+    let placed=false;
+    for(let i=0;i<bins.length;i++){
+      if(bins[i]+L<=barLen+1e-9){bins[i]+=L;placed=true;break;}
+    }
+    if(!placed)bins.push(L);
+  });
+  return bins.length*2;
+}
+
 function isSergey(){return getUserName()==='Sergey';}
 /* доступ к отчёту по оплате и статусу «Оплачен»: Sergey и Valentin */
 function canManagePayments(){const u=getUserName();return u==='Sergey'||u==='Valentin';}
@@ -1378,13 +1437,28 @@ function renderPrintArea(rolls){
     if(t.rateStale&&t.rate>0)p2+='<div class="print-err">Внимание: сервис курса был недоступен, использован ранее сохранённый курс от '+fmtDate(t.rateDate)+'.</div>';
     if(anyBad)p2+='<div class="print-err">Внимание: у части тканей не указана цена $/м — их отрезы в сумму не вошли. Заполните «Стоимость ($/м)» в списке тканей и нажмите «Рассчитать».</div>';
   }
+  /* ============ погонные материалы: метраж + хлысты ============ */
+  /* Обычные материалы: ceil(общий метраж ÷ длина хлыста).
+     Сдвоенные (направляющие): хлысты парами, считаются по резам —
+     см. dualBarsFor. Обрезь на заказ списывается целиком. */
   const matAgg=new Map();
   state.items.forEach(it=>{computeParts(it).parts.forEach(p=>{
-    const e=matAgg.get(p.name)||{name:p.name,total:0};
-    e.total+=p.len*p.qty;matAgg.set(p.name,e);
+    const e=matAgg.get(p.name)||{name:p.name,total:0,lens:new Map()};
+    e.total+=p.len*p.qty;
+    e.lens.set(p.len,(e.lens.get(p.len)||0)+p.qty);
+    matAgg.set(p.name,e);
   });});
-  p2+='<h4>Погонные материалы</h4><div class="table-wrap"><table class="spec small"><thead><tr><th>Материал</th><th>Итого, см</th></tr></thead><tbody>';
-  Array.from(matAgg.values()).sort((a,b)=>a.name<b.name?-1:1).forEach(m=>{p2+='<tr><td>'+esc(m.name)+'</td><td>'+fmtCm(m.total)+'</td></tr>';});
+  p2+='<h4>Погонные материалы</h4><div class="table-wrap"><table class="spec small"><thead><tr><th>Материал</th><th>Итого, см</th><th>Итого, хлыстов, шт</th></tr></thead><tbody>';
+  Array.from(matAgg.values()).sort((a,b)=>a.name<b.name?-1:1).forEach(m=>{
+    const barLen=PIECE_LEN[m.name]>0?PIECE_LEN[m.name]:0;
+    let bars=0;
+    if(barLen>0){
+      bars=PIECE_DUAL[m.name]
+        ?dualBarsFor(m.lens,barLen)
+        :barsFor(m.total,barLen);
+    }
+    p2+='<tr><td>'+esc(m.name)+'</td><td>'+fmtCm(m.total)+'</td><td>'+(barLen>0?bars:'—')+'</td></tr>';
+  });
   p2+='</tbody></table></div>';
   const hasZ1=state.items.some(i=>i.type==='zebra'),hasZ2=state.items.some(i=>i.type==='zebra2');
   if(hasZ1||hasZ2){
