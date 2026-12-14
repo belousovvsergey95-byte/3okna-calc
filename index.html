@@ -431,14 +431,10 @@ const TRASH_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" str
 const PIECE_LEN={
   'Труба алюминиевая 19 мм':3,
   'Короб UNI':3,
-  'Короб белый UNI':3,
   'Нижняя планка':3,
-  'Планка нижняя стальная':3,
   'Доп. профиль высокий':3,
-  'Доп. профиль высокий универсальный UNI':3,
   'Направляющие плоские UNI':4,
   'Направляющая тип «С» UNI':4,
-  'Отвес':4,
   'Отвес нижний для зебры UNI 10 мм':4
 };
 const PIECE_DUAL={'Направляющие плоские UNI':true,'Направляющая тип «С» UNI':true};
@@ -885,7 +881,7 @@ function computeParts(it){
     fabW=W-0.015;fabL=H+0.15;gapW=0.02;gapH=0.02;
   }else if(t==='uni2'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
-    parts.push({name:'Планка нижняя стальная',len:W-0.015,qty:1});
+     parts.push({name:'Нижняя планка',len:W-0.015,qty:1});
     parts.push({name:'Доп. профиль высокий',len:W,qty:1});
     parts.push({name:'Короб UNI',len:W,qty:1});
     parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
@@ -894,19 +890,19 @@ function computeParts(it){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
     parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
     parts.push({name:'Профиль дополнительный для UNI-зебра',len:W,qty:1});
-    parts.push({name:'Короб белый UNI',len:W,qty:1});
+    parts.push({name:'Короб UNI',len:W,qty:1});
     parts.push({name:'Направляющие плоские UNI',len:H-0.04,qty:2});
     fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0.10;
   }else if(t==='zebra2'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
     parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
-    parts.push({name:'Доп. профиль высокий универсальный UNI',len:W,qty:1});
+    parts.push({name:'Доп. профиль высокий',len:W,qty:1});
     parts.push({name:'Короб белый UNI',len:W,qty:1});
     parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
     fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0.10;
   }else if(t==='otves'){
     fabW=W;fabL=H+0.005;gapW=0.02;gapH=0.02;
-    parts.push({name:'Отвес',len:fabW,qty:2});
+    parts.push({name:'Нижняя планка',len:W,qty:2});
   }
   return{parts,fabric:{w:fabW,l:fabL},zebra,gapW,gapH};
 }
@@ -1353,7 +1349,7 @@ function renderPrintArea(rolls){
   p1+='</div>';
   let p2='<div class="sheet sheet-land"><div class="doc-head"><b>Спецификация</b>'+(title?' · '+esc(title):'')+' · '+dateStr+'</div>';
   p2+='<div class="table-wrap"><table class="spec"><thead><tr>'
-    +'<th>№</th><th>Ш × В, см замер</th><th>Ш × В, см изделие</th><th>Короб и труба</th><th>Отвес</th><th>Направляющие ×2</th>'
+    +'<th>№</th><th>Ш × В, см замер</th><th>Ш × В, см изделие</th><th>Короб и труба</th><th>Нижняя планка</th><th>Направляющие ×2</th>'
     +'</tr></thead><tbody>';
   state.items.forEach((it,i)=>{
     const c=computeParts(it);
@@ -1362,7 +1358,7 @@ function renderPrintArea(rolls){
     p2+='<tr><td>'+(i+1)+'</td><td>'+fmtCm(it.w)+' × '+fmtCm(it.h)+'</td>'
       +'<td>'+fmtCm(c.fabric.w)+' × '+fmtCm(c.fabric.l)+'</td>'
       +'<td>'+(isOtves?'—':fmtCm(it.w))+'</td>'
-      +'<td>'+(isOtves?fmtCm(c.fabric.w)+' × 2':fmtCm(it.w-0.015))+'</td>'
+      +'<td>'+(isOtves?fmtCm(it.w)+' × 2':fmtCm(it.w-0.015))+'</td></tr>';
       +'<td>'+(guid&&!isOtves?fmtCm(guid.len)+' × 2':'—')+'</td></tr>';
   });
   p2+='</tbody></table></div>';
