@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3okna.pro</title>
 <style>
-  /* ---------- светлая тема (по умолчанию) ---------- */
   :root{
     --acc:#2f5fd0;--acc-dark:#254ba6;--acc-soft:rgba(47,95,208,.12);
     --dan:#d64545;--dan-soft:#fdf3f2;--dan-line:#f0cdca;
@@ -18,7 +17,6 @@
     --th-bg:#eef1f5;--shadow:rgba(20,30,45,.04);--shadow-flash:rgba(20,30,45,.25);
     --refresh-hover:#f0f4fa;
   }
-  /* ---------- тёмная тема ---------- */
   [data-theme="dark"]{
     --acc:#6f9bf0;--acc-dark:#8fb3f4;--acc-soft:rgba(111,155,240,.18);
     --dan:#e06c6c;--dan-soft:#3a2224;--dan-line:#5c3537;
@@ -39,7 +37,6 @@
     background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45;
     transition:background .2s,color .2s;
   }
-  /* ---------- шапка ---------- */
   header{
     background:var(--card);border-bottom:1px solid var(--line);
     padding:10px 18px;
@@ -282,6 +279,7 @@
     <button class="btn" id="btnReport" hidden>Отчёт</button>
     <button class="btn" id="btnYearReport" hidden>Годовой отчёт</button>
     <button class="btn" id="btnLog" hidden>Журнал</button>
+	<button class="btn" id="btnStock" hidden>Остатки</button>
     <button class="btn" id="btnLogout">Выйти</button>
   </nav>
 </header>
@@ -314,6 +312,27 @@
       </div>
     </div>
     <div id="ordersList"></div>
+  </section>
+
+  <section class="card" id="secStock" hidden>
+    <h2>Остатки</h2>
+    <div class="item-card" id="stockForm" hidden>
+      <div class="row">
+        <div><label>Название материала</label><input id="stockName" type="text" list="stockNames" placeholder="Например, Короб UNI"></div>
+        <div><label>Количество, хлыстов</label><input id="stockQty" type="text" inputmode="decimal" placeholder="4"></div>
+        <div><label>Дата</label><input id="stockDate" type="date"></div>
+      </div>
+      <div style="margin-top:10px">
+        <button class="btn primary small" id="btnStockSave">Добавить приход</button>
+        <button class="btn small" id="btnStockCancel">Отмена</button>
+      </div>
+    </div>
+    <datalist id="stockNames"></datalist>
+    <div id="stockBody"></div>
+    <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn primary" id="btnStockAdd">+ Приход</button>
+      <button class="btn" id="btnStockRefresh">Обновить из базы</button>
+    </div>
   </section>
 
   <section class="card" id="secReport" hidden>
@@ -387,12 +406,11 @@
 </div>
 
 <div id="printArea"></div>
-
 <script>
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.30';
+const APP_VERSION='6.32';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -403,19 +421,13 @@ const SHORT={uni:'UNI',uni2:'UNI II',zebra:'Зебра',zebra2:'Зебра II',o
 const TRASH_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
 
 /* ============ длина хлыстов (штучный учёт материалов) ============ */
-/* Материалы приходят хлыстами фиксированной длины.
-   Обычные материалы: хлыстов на заказ = округление вверх от ОБЩЕГО
-   метража материала по заказу (вариант Б): обрезь хранится
-   и дорезается в следующих заказах, поэтому 4 куска по 56,5 см —
-   это 1 хлыст 3 м, а не 4.
-   Сдвоенные материалы (направляющие): мастер берёт ПАРУ хлыстов,
-   соединяет их и режет поперёк пары — один проход даёт 2 детали
-   на изделие. Это экономия времени и точность, а не материала:
-   с каждого хлыста пары уходит по одной детали. Считаются РЕЗЫ:
-   один рез = 2 детали; в один хлыст пары помещаются резы, чья сумма
-   длин не превышает длину хлыста; резы разных длин можно совмещать
-   в одном хлысте. Число занятых хлыстов × 2 = «Итого, хлыстов» —
-   всегда чётное. Обрезь на заказ списывается целиком. */
+/* Обычные материалы: хлыстов = ceil(общий метраж ÷ длина хлыста), обрезь
+   списывается на заказ целиком. Сдвоенные (направляющие): мастер берёт ПАРУ
+   хлыстов и режет поперёк пары — один проход даёт 2 детали на изделие
+   (экономия времени и точность, а не материала). Считаются резы: один рез =
+   2 детали; в один хлыст пары помещаются резы, чья сумма длин не превышает
+   длину хлыста; резы разных длин можно совмещать. Хлыстов = занятые хлысты
+   × 2 — всегда чётное число. */
 const PIECE_LEN={
   'Труба алюминиевая 19 мм':3,
   'Короб UNI':3,
@@ -429,18 +441,14 @@ const PIECE_LEN={
   'Отвес':4,
   'Отвес нижний для зебры UNI 10 мм':4
 };
-/* материалы со сдвоенным резом: две детали на изделие получаются
-   одним проходом пилы по паре хлыстов */
 const PIECE_DUAL={'Направляющие плоские UNI':true,'Направляющая тип «С» UNI':true};
 /* сколько целых хлыстов уходит на общий метраж заказа (обычные материалы) */
 function barsFor(totalLen,barLen){
   if(!(barLen>0)||!(totalLen>0))return 0;
   return Math.ceil((totalLen-1e-9)/barLen);
 }
-/* Сдвоенный рез: хлысты считаются ПАРАМИ. Один рез поперёк пары даёт
-   2 детали одной длины; в один хлыст пары помещаются резы, чья сумма
-   длин не превышает длину хлыста. Резы раскладываются от длинных
-   к коротким (FFD), пар берётся по числу занятых хлыстов. */
+/* Сдвоенный рез: резы раскладываются в хлысты от длинных к коротким (FFD),
+   пар берётся по числу занятых хлыстов. */
 function dualBarsFor(byLen,barLen){
   const cuts=[];
   byLen.forEach((qty,len)=>{
@@ -485,10 +493,9 @@ function fmtDate(ds){if(!ds)return fmtDate(todayStr());const p=ds.split('-');ret
 function fmtDateTime(ts){if(!ts)return'';const d=new Date(ts),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
 
 /* ============ курс доллара ЦБ РФ ============ */
-/* Курс получается при расчёте и фиксируется в заказе: при просмотре и в PDF
-   сумма не пересчитывается. Курс на день кэшируется, чтобы не дёргать API
-   на каждый расчёт; при недоступности сервиса используется последний
-   сохранённый курс (с пометкой). */
+/* Курс фиксируется в заказе при расчёте: при просмотре и в PDF сумма
+   не пересчитывается. Курс на день кэшируется; при недоступности сервиса
+   используется последний сохранённый курс (с пометкой). */
 const LS_RATE='shF_rate';
 function cachedRate(){try{const c=JSON.parse(localStorage.getItem(LS_RATE));return(c&&c.rate>0)?c:null;}catch(e){return null;}}
 async function getUsdRate(){
@@ -645,6 +652,8 @@ function setUserName(u){try{u?localStorage.setItem(LS_USER,u):localStorage.remov
 function updateLoginBadge(){
   const b=document.getElementById('btnLogout');
   if(b)b.textContent='Выйти'+(getUserName()?' · '+getUserName():'');
+  const sb=document.getElementById('btnStock');
+  if(sb)sb.hidden=!getToken();
   const rb=document.getElementById('btnReport');
   if(rb)rb.hidden=!canManagePayments();
   const lb=document.getElementById('btnLog');
@@ -663,6 +672,8 @@ function doLogout(){
   if(sy)sy.hidden=true;
   const sl=document.getElementById('secLog');
   if(sl)sl.hidden=true;
+  const sk=document.getElementById('secStock');
+  if(sk)sk.hidden=true;
   showLogin(true);
 }
 function showLogin(show){
@@ -697,9 +708,9 @@ function workspaceVisible(){
   const el=document.getElementById('secOrder');
   return el&&!el.hidden;
 }
-const TABS={workspace:WORKSPACE.concat(['printArea']),orders:['secOrders'],report:['secReport'],log:['secLog'],year:['secYear'],};
+const TABS={workspace:WORKSPACE.concat(['printArea']),orders:['secOrders'],stock:['secStock'],report:['secReport'],log:['secLog'],year:['secYear'],};
 function showTab(tab){
-  WORKSPACE.concat(['secOrders','secReport','secYear','secLog','printArea']).forEach(id=>{
+  WORKSPACE.concat(['secOrders','secReport','secYear','secLog','secStock','printArea']).forEach(id=>{
     const el=document.getElementById(id);if(el)el.hidden=true;
   });
   (TABS[tab]||[]).forEach(id=>{
@@ -862,7 +873,6 @@ function syncPush(orderObj){
   });
 }
 window.addEventListener('online',()=>{if(getToken())syncDown(true);});
-
 /* ============ расчёт комплектующих (внутри — метры) ============ */
 function computeParts(it){
   const W=it.w,H=it.h,t=it.type;
@@ -885,7 +895,7 @@ function computeParts(it){
     parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
     parts.push({name:'Профиль дополнительный для UNI-зебра',len:W,qty:1});
     parts.push({name:'Короб белый UNI',len:W,qty:1});
-    parts.push({name:'Направляющая плоская белая UNI',len:H-0.04,qty:2});
+    parts.push({name:'Направляющие плоские UNI',len:H-0.04,qty:2});
     fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0.10;
   }else if(t==='zebra2'){
     parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
@@ -933,24 +943,16 @@ function markInvalid(){
 }
 
 /* ============ расчёт и раскладка v6.23 ============ */
-/* Модель раскроя v6.23 — ряды со сквозными резами:
-   1) полотно делится сквозными резами поперёк рулона на ряды-укладки;
-   2) внутри ряда детали лежат рядом и вырезаются по контуру; ряд
-      завершается сквозным резом поперёк рулона; «невысокие» детали
-      разрешается класть друг на друга в колонке, если в ряду есть
-      более длинная деталь и колонка не выходит за её высоту;
-   3) между соседними рядами оставляется технологический зазор: рез
-      поперёк идёт по всей ширине рулона, каждому ряду нужен отступ —
-      UNI/UNI II 2 см, зебра 10 см (по памятке раскроя зебры).
-   Если у ткани флажок «без рисунка», деталь можно класть повёрнутой на 90°.
-   Раскладку даёт точный перебор (ряды → позиции → ориентации) с отсечениями
-   и запоминанием состояний; для очень больших заказов — откат на эвристики.
-   При равной длине побеждает вариант без поворота.
-   Итоговая длина ткани выводится округлённой вверх до полных 10 см
-   (см. ceilLen10), стоимость считается от округлённой длины. */
+/* Модель раскроя — ряды со сквозными резами: полотно делится сквозными
+   резами поперёк рулона на ряды-укладки; внутри ряда детали лежат рядом
+   и вырезаются по контуру; «невысокие» детали разрешается класть друг
+   на друга в колонке, если в ряду есть более длинная деталь и колонка
+   не выходит за её высоту. Между рядами — технологический зазор
+   (UNI/UNI II 2 см, зебра 10 см). Ткань «без рисунка» разрешает поворот
+   детали на 90°. Раскладку даёт точный перебор с отсечениями, для очень
+   больших заказов — эвристики. Итоговая длина округляется вверх до
+   полных 10 см (ceilLen10), стоимость — от округлённой длины. */
 const SIDE_GAP=0.02;
-/* метрики колонки (=позиция в ряду): ширина = самая широкая деталь;
-   высота = высота самой высокой детали ряда */
 function colMetrics(ps){
   let w=0,gh=0,gw=0,h=0;
   ps.forEach(p=>{if(p.w>w)w=p.w;if(p.gapH>gh)gh=p.gapH;if(p.gapW>gw)gw=p.gapW;h+=p.l;});
@@ -964,7 +966,6 @@ function bandWidthOf(cols){
 }
 function bandLenOf(cols){let L=0;cols.forEach(c=>{if(c.h>L)L=c.h;});return L;}
 function bandGhOf(cols){let g=0;cols.forEach(c=>{if(c.gh>g)g=c.gh;});return g;}
-/* полная длина полотна: сумма длин рядов плюс межрядные зазоры */
 function layoutTotal(bands,interGap){
   let t=0;
   bands.forEach((b,i)=>{
@@ -973,7 +974,6 @@ function layoutTotal(bands,interGap){
   });
   return t;
 }
-/* сборка раскладки в формат карты кроя */
 function layoutBuild(bands,fabricW,SIDE,interGap){
   const usable=fabricW-2*SIDE;
   let total=0;
@@ -989,8 +989,6 @@ function layoutBuild(bands,fabricW,SIDE,interGap){
   });
   return{bands:out,total:total};
 }
-/* эвристическая укладка v6.23. Для каждой детали пробуем: сложить её
-   на другую (укладка в колонку), новое место в ряду или новый ряд. */
 function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
   const usable=fabricW-2*SIDE;
   const bands=[],dropped=[];
@@ -1013,13 +1011,11 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
       ||(Math.abs(a.delta-b.delta)<=1e-9&&a.prio<b.prio)
       ||(Math.abs(a.delta-b.delta)<=1e-9&&a.prio===b.prio&&a.tie<b.tie-1e-9);
     fits.forEach(o=>{
-      /* При повороте детали на 90° направления технологических зазоров
-         также поворачиваются: ширина ↔ высота. */
+      /* при повороте детали на 90° направления зазоров тоже поворачиваются */
       const piece={num:p.num,w:o.w,l:o.l,
         gapW:o.rotated?p.gapH:p.gapW,
         gapH:o.rotated?p.gapW:p.gapH,
         rotated:o.rotated};
-      /* новый ряд в конце */
       {
         const t=base+piece.l+(bands.length?interGap:0);
         const free=usable-piece.w;
@@ -1028,9 +1024,6 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
       }
       bands.forEach((b,bi)=>{
         const rowH=lens[bi];
-        /* укладка коротких деталей друг на друга: разрешена только если
-           в этом ряду есть более длинная деталь, а высота колонки остаётся
-           в пределах самого длинного изделия ряда */
         if(piece.l<rowH-1e-9){
           for(let ci=0;ci<b.length;ci++){
             const newCol=colMetrics(b[ci].pieces.concat([piece]));
@@ -1069,14 +1062,6 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
   return layoutBuild(bands,fabricW,SIDE,interGap);
 }
 /* ============ ТОЧНЫЙ перебор раскладки ============ */
-/* Перебирает все варианты: в какой ряд, на какую позицию и в какой ориентации
-   ложится каждая деталь. Укладка коротких деталей друг на друга разрешена,
-   если в ряду есть более длинная деталь и колонка не превышает её высоту.
-   Отсечения: старт с верхней границей от лучшей эвристики (ищем только
-   строго лучше неё), безопасное отсечение по текущей длине и запоминание
-   полного состояния раскладки. Одинаковые по геометрии детали
-   взаимозаменяемы — перебор по геометрии, номера возвращаются в конце.
-   Лимиты по узлам и времени: при превышении возвращается лучшее найденное. */
 function packExact(pieces,fabricW,SIDE,startTotal,interGap){
   const usable=fabricW-2*SIDE;
   const NODE_LIMIT=250000,TIME_LIMIT=1200;
@@ -1101,8 +1086,6 @@ function packExact(pieces,fabricW,SIDE,startTotal,interGap){
     return b.w-a.w;
   });
   const n=flat.length;
-  /* Подпись состояния должна сохранять порядок колонок и состав/порядок
-     деталей. Иначе разные раскладки ошибочно склеиваются в одну запись memo. */
   const q=v=>Math.round(v*1000);
   const sigOf=bands=>bands.map(b=>b.map(c=>[
     q(c.w),q(c.h),q(c.gw),q(c.gh),c.pieces.length,
@@ -1120,9 +1103,6 @@ function packExact(pieces,fabricW,SIDE,startTotal,interGap){
       return;
     }
     const cur=layoutTotal(bands,interGap);
-    /* Длина уже построенных рядов не уменьшается при добавлении деталей.
-       Суммировать длины оставшихся деталей нельзя: они могут лечь рядом
-       в одном ряду. Поэтому используем только безопасное отсечение. */
     if(cur>=bestTotal-1e-9)return;
     const key=i+'#'+sigOf(bands);
     if(memo.has(key))return;
@@ -1140,8 +1120,6 @@ function packExact(pieces,fabricW,SIDE,startTotal,interGap){
       for(let bi=0;bi<bands.length;bi++){
         const b=bands[bi];
         const rowH=bandLenOf(b);
-        /* укладка коротких деталей друг на друга: разрешена, если в ряду
-           есть более длинная деталь и высота колонки не превысит её */
         if(piece.l<rowH-1e-9){
           for(let ci=0;ci<b.length;ci++){
             const newCol=colMetrics(b[ci].pieces.concat([piece]));
@@ -1172,7 +1150,6 @@ function packExact(pieces,fabricW,SIDE,startTotal,interGap){
   }
   rec(0,[]);
   if(!bestBands)return null;
-  /* возвращаем деталям номера: одинаковые по геометрии взаимозаменяемы */
   const pool=new Map();
   gmap.forEach((g,k)=>pool.set(k,g.nums.slice()));
   const bands=bestBands.map(b=>b.map(c=>({
@@ -1184,15 +1161,8 @@ function packExact(pieces,fabricW,SIDE,startTotal,interGap){
   })));
   return layoutBuild(bands,fabricW,SIDE,interGap);
 }
-/* выбор раскладки: лучшая из эвристик как верхняя граница, затем точный
-   перебор, который ищет только строго лучше; при сбое — эвристика.
-   Кандидат, в котором не все детали (не хватило поворота), всегда
-   проигрывает полному — иначе деталь молча выпадала бы из раскладки. */
 const EXACT_MAX_PIECES=26,EXACT_MAX_GROUPS=10;
 function packBest(pieces,fabricW,SIDE){
-  /* зазор между рядами: сквозной рез поперёк рулона идёт по всей ширине,
-     поэтому между рядами оставляем такой же технологический зазор, как
-     между деталями в ряду (UNI/UNI II — 2 см, зебра — 10 см) */
   const interGap=Math.max(0,...pieces.map(p=>p.gapH||0));
   const cands=[packGreedy(pieces,fabricW,SIDE,false,'dense',interGap)];
   if(pieces.some(p=>p.rot)){
@@ -1217,11 +1187,7 @@ function packBest(pieces,fabricW,SIDE){
   }
   return heuristic;
 }
-/* фиксация стоимости: вызывается после «Рассчитать». Считает по каждой ткани
-   длину отреза (м, округлённую вверх до полных 10 см), сумму в долларах
-   (округлённая длина × цена $/м ткани + гильза 1,5 $) и сумму в рублях
-   по курсу ЦБ на день расчёта. Записывается в state.totals и дальше живёт
-   в заказе: при просмотре и в PDF показываются зафиксированные суммы. */
+/* фиксация стоимости: вызывается после «Рассчитать» */
 async function fixTotals(rolls){
   const rd=await getUsdRate();
   const rows=rolls.map(r=>{
@@ -1235,8 +1201,7 @@ async function fixTotals(rolls){
   });
   state.totals={rate:rd.rate,rateDate:rd.date,rateStale:!!rd.stale,rows:rows,fixedAt:Date.now()};
   saveDraft();
-  /* курс и суммы зафиксированы — только теперь автосохраняем заказ,
-     иначе он уходит в базу без блока стоимости */
+  /* курс и суммы зафиксированы — только теперь автосохраняем заказ */
   saveOrder(true);
   renderPrintArea(rolls);
 }
@@ -1291,13 +1256,8 @@ function pieceLabel(px,py,pw,ph,p){
   }
   return '';
 }
-
-/* ============ SVG-карта кроя v6.23: ряды-укладки сверху вниз, после каждого
-   ряда — красная сплошная линия с подписью «рез» (сквозной рез поперёк
-   рулона) и межрядный зазор-обрезь. Детали внутри ряда вырезаются по
-   контуру; зоны обрези не имеют контуров — только светлая штриховка.
-   Колонки с уложенными друг на друга деталями рисуются вертикально
-   с зазорами-обрезью между деталями. ============ */
+/* SVG-карта кроя: ряды сверху вниз, после каждого ряда — красная линия
+   «рез» и межрядный зазор-обрезь; зоны обрези — светлая штриховка */
 function rollSVG(roll,ri){
   const W=roll.width,total=roll.total,SIDE=roll.side||SIDE_GAP;
   const s=Math.min(760/total,340/W);
@@ -1346,9 +1306,6 @@ function rollSVG(roll,ri){
     }
     y+=bh+(bi<roll.bands.length-1?band.gapAfter*s:0);
   });
-  /* резы поперёк рулона: низ каждого ряда, включая конец полотна.
-     Линия реза — нижняя граница ряда: следующий ряд начинается сразу
-     после реза (после межрядного зазора-обрези). */
   const seenCut={};
   const drawCut=cy=>{
     const k=Math.round(cy*100)/100;
@@ -1484,6 +1441,159 @@ function renderPrintArea(rolls){
   pa.innerHTML=p1+p2;
 }
 
+/* ============ остатки: приход / расход ============ */
+/* Приход добавляется вручную (материал — в хлыстах, ткань — в метрах).
+   Расход считается автоматически из сохранённых заказов: по материалам —
+   «Итого, хлыстов» из спецификации каждого заказа (направляющие парами,
+   по dualBarsFor; обрезь списывается на заказ целиком), по ткани —
+   зафиксированные длины отрезов из блока стоимости (totals.rows).
+   Остаток = приход − расход. Приходы хранятся локально и пытаются
+   синхронизироваться с общей базой: если Apps Script ещё не знает
+   действий getStock/saveStock/deleteStock, всё продолжает работать
+   локально. */
+const LS_STOCK='shF_stock';
+function loadStock(){try{const a=JSON.parse(localStorage.getItem(LS_STOCK));return Array.isArray(a)?a:[];}catch(e){return[];}}
+function saveStock(a){try{localStorage.setItem(LS_STOCK,JSON.stringify(a.slice(-1000)));}catch(e){}}
+function stockPush(e){
+  cloudPost({action:'saveStock',entry:e}).then(res=>{
+    if(res&&res.ok){
+      const list=loadStock(),i=list.findIndex(x=>x.id===e.id);
+      if(i>=0){list[i]=Object.assign({},list[i],{synced:true});saveStock(list);}
+    }
+  }).catch(()=>{});
+}
+function stockDelete(id){
+  cloudPost({action:'deleteStock',id:id}).catch(()=>{});
+}
+function stockDown(){
+  cloudPost({action:'getStock'}).then(res=>{
+    if(!(res&&res.ok&&Array.isArray(res.entries)))return;
+    const map={};
+    loadStock().forEach(e=>{if(e&&e.id)map[e.id]=e;});
+    res.entries.forEach(e=>{if(e&&e.id)map[e.id]=Object.assign({},e,{synced:true});});
+    saveStock(Object.values(map).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)));
+    renderStock();
+  }).catch(()=>{});
+}
+/* расход по всем сохранённым заказам: только материалы (хлысты).
+   Ткань в остатках не учитывается — она выкупается под заказ
+   и расходуется целиком */
+function stockConsumed(){
+  const mat=new Map();
+  loadOrders().forEach(o=>{
+    (o.items||[]).forEach(it=>{
+      if(!it||!it.type||!TYPES[it.type]||!(it.w>0)||!(it.h>0))return;
+      computeParts(it).parts.forEach(p=>{
+        const e=mat.get(p.name)||{name:p.name,total:0,lens:new Map()};
+        e.total+=p.len*p.qty;
+        e.lens.set(p.len,(e.lens.get(p.len)||0)+p.qty);
+        mat.set(p.name,e);
+      });
+    });
+  });
+  return mat;
+}
+function renderStock(){
+  const body=document.getElementById('stockBody');
+  if(!body)return;
+  const cons=stockConsumed();
+  const matIn=new Map();
+  loadStock().forEach(e=>{
+    if(!e||!e.name)return;
+    const q=Number(e.qty)||0;
+    const cur=matIn.get(e.name)||{in:0};
+    cur.in+=q;matIn.set(e.name,cur);
+  });
+  const matNames=Array.from(new Set([].concat(Array.from(matIn.keys()),Array.from(cons.keys())))).sort();
+  let html='<h3>Материалы (хлысты)</h3>';
+  if(!matNames.length)html+='<div class="muted">Приходов и расхода пока нет.</div>';
+  else{
+    html+='<div class="table-wrap"><table class="spec small"><thead><tr><th>Материал</th><th>Приход, хлыстов</th><th>Расход, хлыстов</th><th>Остаток, хлыстов</th></tr></thead><tbody>';
+    matNames.forEach(n=>{
+      const barLen=PIECE_LEN[n]||0;
+      const inc=matIn.has(n)?matIn.get(n).in:0;
+      let out=null;
+      if(barLen>0&&cons.has(n)){
+        const e=cons.get(n);
+        out=PIECE_DUAL[n]?dualBarsFor(e.lens,barLen):barsFor(e.total,barLen);
+      }
+      html+='<tr><td>'+esc(n)+'</td><td>'+fmt(inc)+'</td><td>'+(out==null?'—':out)+'</td><td>'+(out==null?'—':fmt(inc-out))+'</td></tr>';
+    });
+    html+='</tbody></table></div>';
+  }
+  /* --- журнал приходов --- */
+  const list=loadStock().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  html+='<h3>Приходы</h3>';
+  if(!list.length)html+='<div class="muted">Приходов пока нет — добавьте кнопкой «+ Приход».</div>';
+  else{
+    html+='<div>';
+    list.slice(0,100).forEach(e=>{
+      html+='<div class="item-card"><div class="item-head"><b>'+esc(e.name)+'</b>'
+        +'<span class="muted">'+fmtDate(e.date)+' · хлыстов: '+fmt(Number(e.qty))+'</span></div>'
+        +'<div class="muted" style="font-size:12.5px">'
+        +(e.createdBy?'добавил: '+esc(e.createdBy)+' · '+fmtDateTime(e.createdAt):'')
+        +(e.synced?'':' · не в базе')
+        +'</div>'
+        +'<div style="margin-top:6px"><button class="btn danger small" data-del-s="'+e.id+'">Удалить</button></div>'
+        +'</div>';
+    });
+    html+='</div>';
+  }
+  body.innerHTML=html;
+  body.querySelectorAll('[data-del-s]').forEach(b=>b.addEventListener('click',()=>{
+    if(confirm('Удалить этот приход?')){
+      saveStock(loadStock().filter(x=>x.id!==b.dataset.delS));
+      stockDelete(b.dataset.delS);
+      renderStock();flash('Приход удалён');
+    }
+  }));
+  /* автоподсказки названий: только материалы из справочника */
+  const dl=document.getElementById('stockNames');
+  if(dl){
+    dl.innerHTML='';
+    Object.keys(PIECE_LEN).forEach(n=>{dl.insertAdjacentHTML('beforeend','<option value="'+esc(n)+'">');});
+  }
+}
+function initStockHandlers(){
+  document.getElementById('btnStock').addEventListener('click',()=>{
+    const s=document.getElementById('secStock');
+    if(s&&!s.hidden){showTab('workspace');return;}
+    showTab('stock');
+    document.getElementById('stockForm').hidden=true;
+    renderStock();
+    stockDown();
+  });
+  document.getElementById('btnStockAdd').addEventListener('click',()=>{
+    const f=document.getElementById('stockForm');
+    if(!f)return;
+    f.hidden=!f.hidden;
+    if(!f.hidden){
+      document.getElementById('stockName').value='';
+      document.getElementById('stockQty').value='';
+      document.getElementById('stockDate').value=todayStr();
+    }
+  });
+  document.getElementById('btnStockCancel').addEventListener('click',()=>{
+    document.getElementById('stockForm').hidden=true;
+  });
+  document.getElementById('btnStockSave').addEventListener('click',()=>{
+    const name=document.getElementById('stockName').value.trim();
+    const qty=parseNum(document.getElementById('stockQty').value);
+    const date=document.getElementById('stockDate').value||todayStr();
+    if(!name){flash('Укажите название');return;}
+    if(!(qty>0)){flash('Укажите количество больше нуля');return;}
+    const e={id:uid(),name:name,qty:qty,date:date,
+      user:getUserName(),createdBy:getUserName(),createdAt:Date.now(),synced:false};
+    const list=loadStock();list.push(e);saveStock(list);
+    document.getElementById('stockForm').hidden=true;
+    renderStock();
+    stockPush(e);
+    flash('Приход добавлен');
+  });
+  document.getElementById('btnStockRefresh').addEventListener('click',()=>{
+    stockDown();flash('Обновляю остатки из базы…');
+  });
+}
 /* ============ отрисовка редактора (ввод в см) ============ */
 function renderFabrics(){
   const c=document.getElementById('fabricList');c.innerHTML='';
@@ -1597,7 +1707,7 @@ function renderOrdersList(){
     const div=document.createElement('div');div.className='item-card';
     div.innerHTML='<div class="item-head"><b>'+esc(o.name||'Без названия')+'</b>'
       +(pend?'<span class="badge-pend">не в базе</span>':'')
-            +'<span class="muted">'+fmtDate(o.date)+' · изделий: '+(o.items?o.items.length:0)+'</span></div>'
+      +'<span class="muted">'+fmtDate(o.date)+' · изделий: '+(o.items?o.items.length:0)+'</span></div>'
       +'<div class="muted" style="font-size:12.5px">'
       +(o.createdBy?'создал: '+esc(o.createdBy)+' · '+fmtDateTime(o.createdAt):'создал: —')
       +(o.editedBy?' · менял: '+esc(o.editedBy)+' · '+fmtDateTime(o.editedAt):'')
@@ -1624,8 +1734,7 @@ function renderOrdersList(){
     if(!o.status)o.status={};
     o.status[chk.dataset.k]=chk.checked;
     /* дата оплаты: ставится в момент установки галочки «Оплачен».
-       Именно по ней годовой отчёт распределяет заказы по месяцам —
-       заказ из прошлого месяца, оплаченный сейчас, попадёт в текущий месяц */
+       Именно по ней годовой отчёт распределяет заказы по месяцам */
     if(chk.dataset.k==='paid'){
       if(chk.checked){
         const now=new Date();
@@ -1750,11 +1859,7 @@ function renderVisitsLog(){
 }
 
 /* ============ годовой отчёт (Sergey и Valentin) ============ */
-/* Группировка по МЕСЯЦУ ОПЛАТЫ (status.paidAt — дата установки галочки
-   «Оплачен»), а не по дате заказа: заказ из прошлого месяца, оплаченный
-   в текущем, попадает в текущий месяц. Старые оплаченные заказы без
-   paidAt в отчёт не попадают — дата оплаты им проставится, если снять
-   и снова установить галочку «Оплачен». */
+/* Группировка по МЕСЯЦУ ОПЛАТЫ (status.paidAt), а не по дате заказа */
 const MONTHS=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 function renderYearReport(){
   const body=document.getElementById('yearBody');
@@ -1831,15 +1936,14 @@ function saveOrder(quiet){
     orderObj=o;
   }else{
     state.orderId=uid();
-    orderObj={id:state.orderId,name,date:state.date||todayStr(),fabrics:copy(state.fabrics),items:copy(state.items),
+    orderObj={id:state.orderId,name:name,date:state.date||todayStr(),fabrics:copy(state.fabrics),items:copy(state.items),
       totals:state.totals?copy(state.totals):null,savedAt:Date.now(),
       user:getUserName(),createdBy:getUserName(),createdAt:Date.now(),editedBy:getUserName(),editedAt:Date.now()};
     list.unshift(orderObj);
   }
   localStorage.setItem(LS_ORD,JSON.stringify(list));
   renderOrdersList();saveDraft();
-  /* при автосохранении после расчёта подтверждение приходит от syncPush
-     («Сохранено в общую базу: …»), поэтому промежуточное не показываем */
+  /* при автосохранении после расчёта подтверждение приходит от syncPush */
   if(!quiet)flash('Сохраняю в общую базу…');
   syncPush(orderObj);
 }
@@ -2015,6 +2119,7 @@ function init(){
       if(!ok)flash('Проверка: база недоступна — работает локальная копия');
     });
   });
+  initStockHandlers();
   renderFabrics();renderItems();renderOrdersList();
   showWorkspace(false);
   document.getElementById('secOrders').hidden=true;
