@@ -342,7 +342,7 @@
     <h2>Годовой отчёт</h2>
     <div class="row" style="margin-bottom:10px">
       <div>
-        <label>Год</label>
+        <label>Год (по дате оплаты)</label>
         <select id="yearSelect"></select>
       </div>
     </div>
@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.23';
+const APP_VERSION='6.24';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -1525,6 +1525,7 @@ function renderOrdersList(){
       +'<div class="muted" style="font-size:12.5px">'
       +(o.createdBy?'создал: '+esc(o.createdBy)+' · '+fmtDateTime(o.createdAt):'создал: —')
       +(o.editedBy?' · менял: '+esc(o.editedBy)+' · '+fmtDateTime(o.editedAt):'')
+      +(st.paid&&st.paidAt?' · оплачен: '+fmtDate(st.paidAt):'')
       +'</div>'
       +'<label class="ord-chk"><input type="checkbox" data-st="'+o.id+'" data-k="collected"'+(st.collected?' checked':'')+'> Собран</label>'
       +'<label class="ord-chk"><input type="checkbox" data-st="'+o.id+'" data-k="installed"'+(st.installed?' checked':'')+'> Установлен</label>'
@@ -1546,6 +1547,19 @@ function renderOrdersList(){
     if(!o)return;
     if(!o.status)o.status={};
     o.status[chk.dataset.k]=chk.checked;
+    /* дата оплаты: ставится в момент установки галочки «Оплачен».
+       Именно по ней годовой отчёт распределяет заказы по месяцам —
+       заказ из прошлого месяца, оплаченный сейчас, попадёт в текущий месяц */
+    if(chk.dataset.k==='paid'){
+      if(chk.checked){
+        const now=new Date();
+        o.status.paidAt=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+        o.status.paidAtTs=now.getTime();
+      }else{
+        delete o.status.paidAt;
+        delete o.status.paidAtTs;
+      }
+    }
     o.savedAt=Date.now();
     o.editedBy=getUserName();o.editedAt=Date.now();
     if(!o.createdBy)o.createdBy=getUserName();
@@ -1660,29 +1674,41 @@ function renderVisitsLog(){
 }
 
 /* ============ годовой отчёт (только Sergey) ============ */
+/* Группировка по МЕСЯЦУ ОПЛАТЫ (status.paidAt — дата установки галочки
+   «Оплачен»), а не по дате заказа: заказ из прошлого месяца, оплаченный
+   в текущем, попадает в текущий месяц. Старые оплаченные заказы без
+   paidAt в отчёт не попадают — дата оплаты им проставится, если снять
+   и снова установить галочку «Оплачен». */
 const MONTHS=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 function renderYearReport(){
   const body=document.getElementById('yearBody');
   const sel=document.getElementById('yearSelect');
   if(!body||!sel)return;
-  const all=loadOrders().filter(o=>o.status&&o.status.installed);
+  const all=loadOrders().filter(o=>o.status&&o.status.paid&&o.status.paidAt);
+  const noStamp=loadOrders().filter(o=>o.status&&o.status.paid&&!o.status.paidAt).length;
   const years=[];
-  all.forEach(o=>{const y=String(o.date||todayStr()).slice(0,4);if(/^\d{4}$/.test(y)&&years.indexOf(y)<0)years.push(y);});
+  all.forEach(o=>{
+    const y=String(o.status.paidAt||'').slice(0,4);
+    if(/^\d{4}$/.test(y)&&years.indexOf(y)<0)years.push(y);
+  });
   years.sort().reverse();
   if(!years.length){
     sel.innerHTML='<option value="'+(new Date().getFullYear())+'">'+(new Date().getFullYear())+'</option>';
-    body.innerHTML='<div class="muted">Установленных заказов пока нет — отчёт появится, как только появятся заказы со статусом «Установлен».</div>';
+    body.innerHTML='<div class="muted">Оплаченных заказов пока нет — отчёт формируется по дате оплаты (галочка «Оплачен»).'
+      +(noStamp?' Заказов с флагом «Оплачен», но без даты оплаты: '+noStamp+' — снимите и снова поставьте галочку «Оплачен», чтобы проставить дату.':'')+'</div>';
     return;
   }
   if(years.indexOf(sel.value)<0)sel.value=years[0];
   sel.innerHTML=years.map(y=>'<option value="'+y+'"'+(y===sel.value?' selected':'')+'>'+y+'</option>').join('');
   const byM={};
   all.forEach(o=>{
-    const ds=String(o.date||todayStr());
+    const ds=String(o.status.paidAt||'');
     if(ds.slice(0,4)!==sel.value)return;
     const m=parseInt(ds.slice(5,7),10)-1;
     if(m<0||m>11)return;
-    if(!byM[m])byM[m]={sum:0,cnt:{},total:0};
+    if(!byM[m])byM[m]={sum:0,cnt:{},total:0,orders:0,names:[]};
+    byM[m].orders++;
+    byM[m].names.push((o.name||'Без названия')+' (заказ от '+fmtDate(o.date)+')');
     (o.items||[]).forEach(it=>{
       if(TYPES[it.type]){
         byM[m].cnt[it.type]=(byM[m].cnt[it.type]||0)+1;
@@ -1692,16 +1718,19 @@ function renderYearReport(){
     });
   });
   const months=Object.keys(byM).map(Number).sort((a,b)=>b-a);
-  if(!months.length){body.innerHTML='<div class="muted">За '+sel.value+' год установленных заказов нет.</div>';return;}
-  let yearTotal=0;
-  months.forEach(m=>{yearTotal+=byM[m].sum;});
-  let html='<div class="ok" style="margin-bottom:12px"><b>Итого за '+sel.value+' год: '+yearTotal+' р</b> · месяцев с заказами: '+months.length+'</div>';
+  if(!months.length){body.innerHTML='<div class="muted">За '+sel.value+' год оплаченных заказов нет.</div>';return;}
+  let yearTotal=0,yearOrders=0;
+  months.forEach(m=>{yearTotal+=byM[m].sum;yearOrders+=byM[m].orders;});
+  let html='<div class="ok" style="margin-bottom:12px"><b>Итого за '+sel.value+' год: '+yearTotal+' р</b> · оплачено заказов: '+yearOrders+' · месяцев с оплатами: '+months.length+'</div>';
+  if(noStamp)html+='<div class="print-err">Внимание: оплаченных заказов без даты оплаты: '+noStamp+'. Они в отчёт не попали — снимите и снова поставьте галочку «Оплачен» в списке заказов, чтобы проставить дату.</div>';
   months.forEach(m=>{
     const d=byM[m];
     const lines=Object.keys(d.cnt).map(t=>'<div class="muted">'+SHORT[t]+': '+d.cnt[t]+' шт</div>').join('');
+    const names=d.names.length?('<div class="muted" style="margin-top:6px;white-space:pre-line">'+d.names.map(esc).join('\n')+'</div>'):'';
     html+='<div class="item-card"><div class="item-head"><b>'+MONTHS[m]+' '+sel.value+'</b>'
-      +'<span class="muted">выручка: '+d.sum+' р · штор: '+d.total+'</span></div>'
+      +'<span class="muted">выручка: '+d.sum+' р · штор: '+d.total+' · оплачено заказов: '+d.orders+'</span></div>'
       +lines
+      +names
       +'</div>';
   });
   body.innerHTML=html;
