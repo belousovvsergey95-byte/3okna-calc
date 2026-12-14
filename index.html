@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.21';
+const APP_VERSION='6.22';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -690,7 +690,7 @@ function saveDeleteQueue(q){savePDel(q);}
 function replaceLocalOrder(o){
   const list=loadOrders(),i=list.findIndex(x=>x.id===o.id);
   if(i>=0)list[i]=o;else list.push(o);
-  list.sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
+  list.sort((a,b)=>(b.createdAt||b.savedAt||0)-(a.createdAt||a.savedAt||0));
   localStorage.setItem(LS_ORD,JSON.stringify(list));
   return list;
 }
@@ -763,7 +763,7 @@ async function syncDown(silent){
       const current=unique[x.id];
       if(current&&(Number(x.deletedAt)||0)>=(Number(current.savedAt)||0))delete unique[x.id];
     });
-    const finalList=Object.values(unique).sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
+    const finalList=Object.values(unique).sort((a,b)=>(b.createdAt||b.savedAt||0)-(a.createdAt||a.savedAt||0));
     localStorage.setItem(LS_ORD,JSON.stringify(finalList));
     renderOrdersList();
     const inBase=finalList.filter(o=>o.synced).length;
