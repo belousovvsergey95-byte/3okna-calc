@@ -392,11 +392,13 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.20';
+const APP_VERSION='6.21';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
 const PRICE={uni:500,uni2:500,zebra:500,zebra2:500,otves:200};
+/* гильза: 1 шт на каждую ткань в заказе, фикс 1,5 $ */
+const CORE_USD=1.5;
 const SHORT={uni:'UNI',uni2:'UNI II',zebra:'Зебра',zebra2:'Зебра II',otves:'Отвес'};
 const TRASH_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
 function isSergey(){return getUserName()==='Sergey';}
@@ -1129,9 +1131,10 @@ async function fixTotals(rolls){
     const f=r.fabric||{};
     const price=parseNum(f.price_usd);
     const lenM=ceilLen10(r.total);
-    const usd=(price>0)?lenM*price:NaN;
+    const core=(price>0)?CORE_USD:NaN;
+    const usd=(price>0)?lenM*price+core:NaN;
     const rub=(price>0&&rd.rate>0)?usd*rd.rate:NaN;
-    return{fabricId:f.id||'',name:f.name||'Ткань',lenM:lenM,priceUsd:price,usd:usd,rub:rub};
+    return{fabricId:f.id||'',name:f.name||'Ткань',lenM:lenM,priceUsd:price,core:core,usd:usd,rub:rub};
   });
   state.totals={rate:rd.rate,rateDate:rd.date,rateStale:!!rd.stale,rows:rows,fixedAt:Date.now()};
   saveDraft();
@@ -1317,7 +1320,7 @@ function renderPrintArea(rolls){
     p2+='<div class="muted">Стоимость пока не зафиксирована. Нажмите «Рассчитать» — программа возьмёт курс доллара ЦБ на текущий день, посчитает суммы и закрепит их за этим заказом.</div>';
   }else{
     p2+='<div class="table-wrap"><table class="spec small"><thead><tr>'
-      +'<th>Ткань</th><th>Отрез, м</th><th>Цена, $/м</th><th>Сумма, $</th><th>Курс ЦБ</th><th>Сумма, ₽</th>'
+      +'<th>Ткань</th><th>Отрез, м</th><th>Цена, $/м</th><th>Гильза, $</th><th>Сумма, $</th><th>Курс ЦБ</th><th>Сумма, ₽</th>'
       +'</tr></thead><tbody>';
     let sumU=0,sumR=0,anyBad=false;
     t.rows.forEach(r=>{
@@ -1325,6 +1328,7 @@ function renderPrintArea(rolls){
       if(badU)anyBad=true;else{sumU+=r.usd;sumR+=(isFinite(r.rub)?r.rub:0);}
       p2+='<tr><td>'+esc(r.name)+'</td><td>'+fmt(r.lenM)+'</td>'
         +'<td>'+(r.priceUsd>0?money(r.priceUsd):'—')+'</td>'
+        +'<td>'+(badU?'—':money(r.core))+'</td>'
         +'<td>'+(badU?'—':money(r.usd))+'</td>'
         +'<td>'+(r.priceUsd>0&&t.rate>0?money(t.rate)+' ₽/$':'—')+'</td>'
         +'<td>'+(badU?'—':money(r.rub))+'</td></tr>';
