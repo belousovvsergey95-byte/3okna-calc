@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.24';
+const APP_VERSION='6.25';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -404,6 +404,8 @@ const TRASH_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" str
 function isSergey(){return getUserName()==='Sergey';}
 /* доступ к отчёту по оплате и статусу «Оплачен»: Sergey и Valentin */
 function canManagePayments(){const u=getUserName();return u==='Sergey'||u==='Valentin';}
+/* доступ к годовому отчёту: Sergey и Valentin */
+function canViewYearReport(){const u=getUserName();return u==='Sergey'||u==='Valentin';}
 
 /* ткани принадлежат заказу, а не приложению: новый заказ начинается с пустого списка */
 let state={orderId:null,name:'',date:'',fabrics:[],items:[],totals:null};
@@ -589,7 +591,7 @@ function updateLoginBadge(){
   const lb=document.getElementById('btnLog');
   if(lb)lb.hidden=!isSergey();
   const yb=document.getElementById('btnYearReport');
-  if(yb)yb.hidden=!isSergey();
+  if(yb)yb.hidden=!canViewYearReport();
 }
 function doLogout(){
   endSession();
@@ -1673,7 +1675,7 @@ function renderVisitsLog(){
   }
 }
 
-/* ============ годовой отчёт (только Sergey) ============ */
+/* ============ годовой отчёт (Sergey и Valentin) ============ */
 /* Группировка по МЕСЯЦУ ОПЛАТЫ (status.paidAt — дата установки галочки
    «Оплачен»), а не по дате заказа: заказ из прошлого месяца, оплаченный
    в текущем, попадает в текущий месяц. Старые оплаченные заказы без
