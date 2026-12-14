@@ -392,7 +392,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.22';
+const APP_VERSION='6.23';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -871,12 +871,13 @@ function markInvalid(){
   });
 }
 
-/* ============ расчёт и раскладка v6.19 ============ */
-/* Модель раскроя v6.19 — ряды со сквозными резами:
+/* ============ расчёт и раскладка v6.23 ============ */
+/* Модель раскроя v6.23 — ряды со сквозными резами:
    1) полотно делится сквозными резами поперёк рулона на ряды-укладки;
-   2) внутри ряда детали лежат рядом и вырезаются по контуру; столбики
-      (деталь над деталью) запрещены — ряд всегда завершается сквозным
-      резом поперёк рулона;
+   2) внутри ряда детали лежат рядом и вырезаются по контуру; ряд
+      завершается сквозным резом поперёк рулона; «невысокие» детали
+      разрешается класть друг на друга в колонке, если в ряду есть
+      более длинная деталь и колонка не выходит за её высоту;
    3) между соседними рядами оставляется технологический зазор: рез
       поперёк идёт по всей ширине рулона, каждому ряду нужен отступ —
       UNI/UNI II 2 см, зебра 10 см (по памятке раскроя зебры).
@@ -927,9 +928,8 @@ function layoutBuild(bands,fabricW,SIDE,interGap){
   });
   return{bands:out,total:total};
 }
-/* эвристическая укладка v6.19. Для каждой детали пробуем: новое место
-   в ряду или новый ряд. Детали друг над другом не ставим — после каждого
-   ряда обязан идти сквозной рез поперёк рулона. */
+/* эвристическая укладка v6.23. Для каждой детали пробуем: сложить её
+   на другую (укладка в колонку), новое место в ряду или новый ряд. */
 function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
   const usable=fabricW-2*SIDE;
   const bands=[],dropped=[];
@@ -948,6 +948,9 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
     if(bands.length>1)base+=(bands.length-1)*interGap;
     const evalBand=(bi,nl)=>base-lens[bi]+nl;
     let best=null;
+    const better=(a,b)=>a.delta<b.delta-1e-9
+      ||(Math.abs(a.delta-b.delta)<=1e-9&&a.prio<b.prio)
+      ||(Math.abs(a.delta-b.delta)<=1e-9&&a.prio===b.prio&&a.tie<b.tie-1e-9);
     fits.forEach(o=>{
       /* При повороте детали на 90° направления технологических зазоров
          также поворачиваются: ширина ↔ высота. */
@@ -959,18 +962,33 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
       {
         const t=base+piece.l+(bands.length?interGap:0);
         const free=usable-piece.w;
-        const cand={delta:t-base,free:free,tie:tiebreak==='dense'?free:-free,act:'band',piece:piece};
-        if(!best||cand.delta<best.delta-1e-9||(Math.abs(cand.delta-best.delta)<=1e-9&&cand.tie<best.tie-1e-9))best=cand;
+        const cand={delta:t-base,free:free,tie:tiebreak==='dense'?free:-free,prio:2,act:'band',piece:piece};
+        if(!best||better(cand,best))best=cand;
       }
       bands.forEach((b,bi)=>{
-        /* только новое место в ряду: детали друг над другом не ставим —
-           после каждого ряда обязан идти сквозной рез поперёк рулона */
+        const rowH=lens[bi];
+        /* укладка коротких деталей друг на друга: разрешена только если
+           в этом ряду есть более длинная деталь, а высота колонки остаётся
+           в пределах самого длинного изделия ряда */
+        if(piece.l<rowH-1e-9){
+          for(let ci=0;ci<b.length;ci++){
+            const newCol=colMetrics(b[ci].pieces.concat([piece]));
+            if(newCol.h<=rowH+1e-9){
+              const test=b.slice();test[ci]=newCol;
+              if(bandWidthOf(test)<=usable+1e-9){
+                const free=usable-bandWidthOf(test);
+                const cand={delta:0,free:free,tie:tiebreak==='dense'?free:-free,prio:0,act:'stack',bi:bi,ci:ci,piece:piece};
+                if(!best||better(cand,best))best=cand;
+              }
+            }
+          }
+        }
         const test2=b.concat([colMetrics([piece])]);
         if(bandWidthOf(test2)<=usable+1e-9){
           const t=evalBand(bi,Math.max(lens[bi],piece.l));
           const free=usable-bandWidthOf(test2);
-          const cand={delta:t-base,free:free,tie:tiebreak==='dense'?free:-free,act:'newc',bi:bi,piece:piece};
-          if(!best||cand.delta<best.delta-1e-9||(Math.abs(cand.delta-best.delta)<=1e-9&&cand.tie<best.tie-1e-9))best=cand;
+          const cand={delta:t-base,free:free,tie:tiebreak==='dense'?free:-free,prio:1,act:'newc',bi:bi,piece:piece};
+          if(!best||better(cand,best))best=cand;
         }
       });
     });
@@ -981,6 +999,8 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
         rotated:o.rotated}])]);
     }else if(best.act==='band'){
       bands.push([colMetrics([best.piece])]);
+    }else if(best.act==='stack'){
+      bands[best.bi][best.ci]=colMetrics(bands[best.bi][best.ci].pieces.concat([best.piece]));
     }else{
       bands[best.bi].push(colMetrics([best.piece]));
     }
@@ -989,12 +1009,12 @@ function packGreedy(pieces,fabricW,SIDE,allowRot,tiebreak,interGap){
 }
 /* ============ ТОЧНЫЙ перебор раскладки ============ */
 /* Перебирает все варианты: в какой ряд, на какую позицию и в какой ориентации
-   ложится каждая деталь. Столбики (деталь над деталью) запрещены — ряд
-   всегда завершается сквозным резом. Отсечения: старт с верхней границей
-   от лучшей эвристики (ищем только строго лучше неё), безопасное отсечение
-   по текущей длине и запоминание полного состояния раскладки. Одинаковые
-   по геометрии детали взаимозаменяемы — перебор по геометрии, номера
-   возвращаются в конце.
+   ложится каждая деталь. Укладка коротких деталей друг на друга разрешена,
+   если в ряду есть более длинная деталь и колонка не превышает её высоту.
+   Отсечения: старт с верхней границей от лучшей эвристики (ищем только
+   строго лучше неё), безопасное отсечение по текущей длине и запоминание
+   полного состояния раскладки. Одинаковые по геометрии детали
+   взаимозаменяемы — перебор по геометрии, номера возвращаются в конце.
    Лимиты по узлам и времени: при превышении возвращается лучшее найденное. */
 function packExact(pieces,fabricW,SIDE,startTotal,interGap){
   const usable=fabricW-2*SIDE;
@@ -1058,7 +1078,23 @@ function packExact(pieces,fabricW,SIDE,startTotal,interGap){
         rotated:o.rotated};
       for(let bi=0;bi<bands.length;bi++){
         const b=bands[bi];
-        /* столбики запрещены: после каждого ряда идёт сквозной рез */
+        const rowH=bandLenOf(b);
+        /* укладка коротких деталей друг на друга: разрешена, если в ряду
+           есть более длинная деталь и высота колонки не превысит её */
+        if(piece.l<rowH-1e-9){
+          for(let ci=0;ci<b.length;ci++){
+            const newCol=colMetrics(b[ci].pieces.concat([piece]));
+            if(newCol.h<=rowH+1e-9){
+              const test=b.slice();test[ci]=newCol;
+              if(bandWidthOf(test)<=usable+1e-9){
+                bands[bi]=test;
+                rec(i+1,bands);
+                bands[bi]=b;
+                if(aborted)return;
+              }
+            }
+          }
+        }
         const test2=b.concat([colMetrics([piece])]);
         if(bandWidthOf(test2)<=usable+1e-9){
           bands[bi]=test2;
@@ -1122,9 +1158,9 @@ function packBest(pieces,fabricW,SIDE){
 }
 /* фиксация стоимости: вызывается после «Рассчитать». Считает по каждой ткани
    длину отреза (м, округлённую вверх до полных 10 см), сумму в долларах
-   (округлённая длина × цена $/м ткани) и сумму в рублях по курсу ЦБ
-   на день расчёта. Записывается в state.totals и дальше живёт в заказе:
-   при просмотре и в PDF показываются зафиксированные суммы. */
+   (округлённая длина × цена $/м ткани + гильза 1,5 $) и сумму в рублях
+   по курсу ЦБ на день расчёта. Записывается в state.totals и дальше живёт
+   в заказе: при просмотре и в PDF показываются зафиксированные суммы. */
 async function fixTotals(rolls){
   const rd=await getUsdRate();
   const rows=rolls.map(r=>{
@@ -1195,10 +1231,12 @@ function pieceLabel(px,py,pw,ph,p){
   return '';
 }
 
-/* ============ SVG-карта кроя v6.19: ряды-укладки сверху вниз, после каждого
+/* ============ SVG-карта кроя v6.23: ряды-укладки сверху вниз, после каждого
    ряда — красная сплошная линия с подписью «рез» (сквозной рез поперёк
    рулона) и межрядный зазор-обрезь. Детали внутри ряда вырезаются по
-   контуру; зоны обрези не имеют контуров — только светлая штриховка. ============ */
+   контуру; зоны обрези не имеют контуров — только светлая штриховка.
+   Колонки с уложенными друг на друга деталями рисуются вертикально
+   с зазорами-обрезью между деталями. ============ */
 function rollSVG(roll,ri){
   const W=roll.width,total=roll.total,SIDE=roll.side||SIDE_GAP;
   const s=Math.min(760/total,340/W);
@@ -1531,7 +1569,7 @@ function renderOrdersList(){
   }));
 }
 
-/* ============ отчёт по оплате (только Sergey) ============ */
+/* ============ отчёт по оплате ============ */
 function renderReport(){
   const c=document.getElementById('reportBody');
   if(!c)return;
