@@ -527,7 +527,7 @@ stFillLocal();stRender();
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.48';
+const APP_VERSION='6.47';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -636,8 +636,9 @@ async function getUsdRate(){
 const LS_PERIOD='shF_period';
 /* ============ журнал посещений: сессии пользователей ============ */
 const LS_VIS='shF_visits', LS_CURV='shF_curvisit';
-let curVisit=null,visitsPing=0;
+let curVisit=null,visitsPing=0,visitsSyncPromise=null;
 const STALE_MS=30*60*1000;
+function visitSid(v){return String(v.user||'')+'|'+String(Number(v.start)||0);}
 function sessionEndTs(v){
   if(v.end)return v.end;
   const last=v.last||v.start;
@@ -650,7 +651,6 @@ function loadCurVisit(){try{return JSON.parse(localStorage.getItem(LS_CURV))||nu
 function saveCurVisit(v){try{localStorage.setItem(LS_CURV,JSON.stringify(v));}catch(e){}}
 function clearCurVisit(){try{localStorage.removeItem(LS_CURV);}catch(e){}}
 
-function visitId(){return 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);}
 function startSession(){
   const u=getUserName();
   if(!u)return;
@@ -665,12 +665,12 @@ function startSession(){
     if(Date.now()-(prev.last||prev.start)>STALE_MS){
       prev.end=prev.last||prev.start;
       const v=loadVisits();v.push(prev);saveVisits(v);
-      curVisit={sid:visitId(),user:u,device:(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'мобильное':'компьютер',start:Date.now(),last:Date.now(),end:null,synced:false};
+      curVisit={user:u,device:(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'мобильное':'компьютер',start:Date.now(),last:Date.now(),end:null,synced:false};
     }else{
-      curVisit=prev;curVisit.sid=curVisit.sid||visitId();curVisit.last=Date.now();
+      curVisit=prev;curVisit.last=Date.now();
     }
   }else{
-    curVisit={sid:visitId(),user:u,device:(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'мобильное':'компьютер',start:Date.now(),last:Date.now(),end:null,synced:false};
+    curVisit={user:u,device:(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'мобильное':'компьютер',start:Date.now(),last:Date.now(),end:null,synced:false};
   }
   saveCurVisit(curVisit);
   setTimeout(()=>{if(getToken())syncVisits();},1500);
@@ -690,20 +690,22 @@ function endSession(){
 }
 window.addEventListener('beforeunload',endSession);
 function syncVisits(){
-  const pending=loadVisits().filter(v=>!v.synced);
-  const pend=pending.map(v=>({sid:v.sid||(v.sid=visitId()),user:v.user,device:v.device,start:v.start,last:v.last,end:v.end}));
-  if(pending.length)saveVisits(pending.concat(loadVisits().filter(v=>v.synced))); 
-  if(curVisit){curVisit.sid=curVisit.sid||visitId();saveCurVisit(curVisit);pend.push({sid:curVisit.sid,user:curVisit.user,device:curVisit.device,start:curVisit.start,last:curVisit.last,end:curVisit.end});}
+  if(visitsSyncPromise)return visitsSyncPromise;
+  const sent=loadVisits().filter(v=>!v.synced).concat(curVisit?[curVisit]:[]);
+  const pend=sent.map(v=>({sid:visitSid(v),user:v.user,device:v.device,start:v.start,last:v.last,end:v.end}));
   if(!pend.length)return Promise.resolve(false);
-  return cloudPost({action:'logVisit',visits:pend}).then(res=>{
+  const sentState={};pend.forEach(v=>sentState[v.sid]={last:v.last,end:v.end});
+  visitsSyncPromise=cloudPost({action:'logVisit',visits:pend}).then(res=>{
     if(res&&res.ok){
-      const sentIds=new Set(pend.map(v=>v.sid));
-      const list=loadVisits();list.forEach(v=>{if(sentIds.has(v.sid))v.synced=true;});saveVisits(list);
-      if(curVisit){curVisit.synced=true;saveCurVisit(curVisit);}
+      const list=loadVisits();
+      list.forEach(v=>{const s=sentState[visitSid(v)];if(s&&s.last===v.last&&s.end===v.end)v.synced=true;});
+      saveVisits(list);
+      if(curVisit){const s=sentState[visitSid(curVisit)];curVisit.synced=!!(s&&s.last===curVisit.last&&s.end===curVisit.end);saveCurVisit(curVisit);}
       return true;
     }
     return false;
-  }).catch(()=>false);
+  }).catch(()=>false).then(result=>{visitsSyncPromise=null;return result;},err=>{visitsSyncPromise=null;return false;});
+  return visitsSyncPromise;
 }
 function fmtDur(ms){
   if(!(ms>0))return'—';
@@ -918,16 +920,14 @@ async function syncDown(silent){
     queue.forEach(x=>{delMap[x.id]=Math.max(delMap[x.id]||0,x.deletedAt);});
     const sMap={};server.forEach(o=>{if(o&&o.id)sMap[o.id]=o;});
     let local=loadOrders().filter(o=>o&&o.id);
-    let localMap={};local.forEach(o=>localMap[o.id]=o);
     const merged=[];
     for(const id of Object.keys(sMap)){
-      const so=sMap[id],lo=localMap[id],deletedAt=delMap[id]||0;
+      const so=sMap[id],lo=local.find(x=>x.id===id),deletedAt=delMap[id]||0;
       if(deletedAt>=(Number(so.savedAt)||0))continue;
       if(lo&&(Number(lo.savedAt)||0)>(Number(so.savedAt)||0)){
         const candidate=Object.assign({},lo,{synced:false});
         const ok=await pushOrderSilent(copy(candidate));
         const refreshed=loadOrders().find(x=>x.id===id);
-        if(refreshed)localMap[id]=refreshed;
         if(ok&&refreshed)merged.push(refreshed);
         else merged.push(candidate);
       }else merged.push(Object.assign({},so,{synced:true}));
@@ -939,7 +939,6 @@ async function syncDown(silent){
         const candidate=Object.assign({},lo,{synced:false});
         const ok=await pushOrderSilent(copy(candidate));
         const refreshed=loadOrders().find(x=>x.id===lo.id);
-        if(refreshed)localMap[lo.id]=refreshed;
         if(ok&&refreshed)merged.push(refreshed);else merged.push(candidate);
       }
     }
