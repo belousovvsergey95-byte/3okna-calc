@@ -379,6 +379,109 @@
     <button class="btn primary" id="btnPDF">Скачать PDF</button>
     <button class="btn" id="btnSave2">Сохранить</button>
   </div>
+<!-- ============ ОСТАТКИ (общая таблица в Google Таблице) ============ -->
+<div class="card" id="stCard" style="display:none">
+  <h3>Остатки материалов</h3>
+  <div class="memo">Вносится вручную: посчитали на складе — вписали цифры — нажали «Сохранить». Программа ничего не списывает и не прибавляет сама. Цифры хранятся в общей таблице и видны на всех устройствах.</div>
+  <div class="table-wrap"><table class="spec"><thead><tr><th>Материал</th><th>Кол-во</th><th>Ед.</th><th></th></tr></thead><tbody id="stBody"></tbody></table></div>
+  <div style="margin-top:8px">
+    <button id="stAddBtn" onclick="stAddRow()">+ строка</button>
+    <button id="stSaveBtn" onclick="stSave()">Сохранить</button>
+  </div>
+  <div id="stInfo" style="margin-top:6px"></div>
+</div>
+<script>
+const ST_KEY='stock_simple_v2';
+const ST_PRESET=[
+  ['Труба алюминиевая 19 мм','м'],
+  ['Короб UNI','м'],
+  ['Нижняя планка','м'],
+  ['Направляющие плоские UNI','м'],
+  ['Направляющая тип «С» UNI','м'],
+  ['Доп. профиль высокий','м'],
+  ['Отвес нижний для зебры UNI 10 мм','м']
+];
+function stBtnClass(){
+  const s=[...document.querySelectorAll('.card button')]
+    .find(x=>x.className&&x.textContent.trim()&&x.textContent.trim()!=='✕');
+  return s?s.className:'';
+}
+function stUrl(){
+  try{if(typeof CLOUD_URL_DEFAULT!=='undefined'&&CLOUD_URL_DEFAULT)return CLOUD_URL_DEFAULT}catch(e){}
+  return '';
+}
+function stToken(){
+  try{return localStorage.getItem('shF_token')||''}catch(e){return ''}
+}
+let stRows=[];
+function stFillLocal(){
+  try{stRows=JSON.parse(localStorage.getItem(ST_KEY))||[]}catch(e){stRows=[]}
+  if(!stRows.length)ST_PRESET.forEach(p=>stRows.push({n:p[0],q:'',u:p[1]}));
+}
+function stRender(){
+  const b=document.getElementById('stBody');b.innerHTML='';
+  const bcls=stBtnClass();
+  stRows.forEach((r,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td><input value="'+(r.n||'')+'" oninput="stSet('+i+',\'n\',this.value)" style="width:100%"></td>'
+      +'<td><input type="number" step="0.01" value="'+(r.q==null?'':r.q)+'" oninput="stSet('+i+',\'q\',this.value)" style="width:90px"></td>'
+      +'<td><select onchange="stSet('+i+',\'u\',this.value)">'
+      +['м','шт','рулон'].map(u=>'<option'+(r.u===u?' selected':'')+'>'+u+'</option>').join('')
+      +'</select></td>'
+      +'<td><button class="'+bcls+'" onclick="stDel('+i+')">✕</button></td>';
+    b.appendChild(tr);
+  });
+}
+function stSet(i,f,v){stRows[i][f]=v}
+function stAddRow(){stRows.push({n:'',q:'',u:'шт'});stRender()}
+function stDel(i){stRows.splice(i,1);stRender()}
+function stSave(){
+  localStorage.setItem(ST_KEY,JSON.stringify(stRows));
+  const info=document.getElementById('stInfo');
+  if(!stToken()){info.textContent='Сохранено только на этом устройстве: не выполнен вход на сайт';return;}
+  fetch(stUrl(),{
+    method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify({action:'saveStock',token:stToken(),rows:stRows})
+  }).then(r=>r.json()).then(d=>{
+    if(d&&d.ok)info.textContent='Сохранено в таблицу: '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    else info.textContent='Не сохранилось: '+((d&&d.error)||'ошибка');
+  }).catch(()=>{info.textContent='Нет связи с таблицей — цифры сохранены только на этом устройстве'});
+}
+async function stLoad(){
+  stFillLocal();stRender();
+  if(!stToken())return;
+  try{
+    const r=await fetch(stUrl()+'?action=getStock&token='+encodeURIComponent(stToken()));
+    const d=await r.json();
+    if(d&&d.ok&&Array.isArray(d.rows)&&d.rows.length){
+      stRows=d.rows.map(x=>({n:x.n,q:x.q===''?'':Number(x.q),u:x.u}));
+      stRender();
+    }
+  }catch(e){}
+}
+function stToggle(){
+  const c=document.getElementById('stCard');
+  if(c.style.display==='none'){c.style.display='';stLoad();}
+  else c.style.display='none';
+}
+(function(){
+  const anchor=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Журнал');
+  const styleSrc=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Заказы');
+  const btn=document.createElement('button');
+  btn.id='stBtn';btn.textContent='Остатки';
+  btn.className=styleSrc?styleSrc.className:'tab-btn';
+  btn.onclick=stToggle;
+  if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(btn,anchor.nextSibling);
+  else document.body.prepend(btn);
+  const addBtn=document.getElementById('stAddBtn'),saveBtn=document.getElementById('stSaveBtn');
+  const bc=stBtnClass();
+  if(bc){if(addBtn)addBtn.className=bc;if(saveBtn)saveBtn.className=bc;}
+})();
+stFillLocal();stRender();
+</script>
+
+
 </main>
 
 <div id="loginOverlay" hidden>
@@ -400,7 +503,7 @@
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.35';
+const APP_VERSION='6.42';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
