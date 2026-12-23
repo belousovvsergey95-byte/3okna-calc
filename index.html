@@ -393,13 +393,13 @@
 <script>
 const ST_KEY='stock_simple_v2';
 const ST_PRESET=[
-  ['Труба алюминиевая 19 мм','м'],
-  ['Короб UNI','м'],
-  ['Нижняя планка','м'],
-  ['Направляющие плоские UNI','м'],
-  ['Направляющая тип «С» UNI','м'],
-  ['Доп. профиль высокий','м'],
-  ['Отвес нижний для зебры UNI 10 мм','м']
+  ['Труба','м'],
+  ['Короб','м'],
+  ['Отвес','м'],
+  ['Направляющие UNI-1','м'],
+  ['Направляющая UNI-2','м'],
+  ['Доп. профиль UNI-2','м'],
+  ['Отвес зебра','м']
 ];
 function stBtnClass(){
   const s=[...document.querySelectorAll('.card button')]
@@ -462,8 +462,14 @@ async function stLoad(){
 }
 function stToggle(){
   const c=document.getElementById('stCard');
-  if(c.style.display==='none'){c.style.display='';stLoad();}
-  else c.style.display='none';
+  const opening=c.style.display==='none';
+  if(opening){
+    ['secOrder','secFabrics','secItems','secMsg','secOrders','secReport','secYear','secLog','printArea']
+      .forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=true;});
+    const bb=document.getElementById('bottomBar');if(bb)bb.hidden=true;
+    c.style.display='';
+    stLoad();
+  }else c.style.display='none';
 }
 (function(){
   const anchor=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Журнал');
@@ -478,6 +484,10 @@ function stToggle(){
   const bc=stBtnClass();
   if(bc){if(addBtn)addBtn.className=bc;if(saveBtn)saveBtn.className=bc;}
 })();
+document.addEventListener('click',e=>{
+  const b=e.target.closest('header .menu .btn');
+  if(b&&b.id!=='stBtn'){const c=document.getElementById('stCard');if(c)c.style.display='none';}
+},true);
 stFillLocal();stRender();
 </script>
 
@@ -522,17 +532,17 @@ const TRASH_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" str
    длину хлыста; резы разных длин можно совмещать. Хлыстов = занятые хлысты
    × 2 — всегда чётное число. */
 const PIECE_LEN={
-  'Труба алюминиевая 19 мм':3,
-  'Короб UNI':3,
-  'Нижняя планка':3,
-  'Доп. профиль высокий':3,
-  'Направляющие плоские UNI':4,
-  'Направляющая тип «С» UNI':4,
-  'Отвес нижний для зебры UNI 10 мм':4
+  'Труба':3,
+  'Короб':3,
+  'Отвес':3,
+  'Доп. профиль UNI-2':3,
+  'Направляющие UNI-1':4,
+  'Направляющая UNI-2':4,
+  'Отвес зебра':4
 };
 /* материалы со сдвоенным резом: две детали на изделие получаются
    одним проходом пилы по паре хлыстов */
-const PIECE_DUAL={'Направляющие плоские UNI':true,'Направляющая тип «С» UNI':true};
+const PIECE_DUAL={'Направляющие UNI-1':true,'Направляющая UNI-2':true};
 /* сколько целых хлыстов уходит на общий метраж заказа (обычные материалы) */
 function barsFor(totalLen,barLen){
   if(!(barLen>0)||!(totalLen>0))return 0;
@@ -965,35 +975,35 @@ function computeParts(it){
   const W=it.w,H=it.h,t=it.type;
   const parts=[];let fabW,fabL,zebra=false,gapW=0,gapH=0;
   if(t==='uni'){
-    parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
-    parts.push({name:'Короб UNI',len:W,qty:1});
-    parts.push({name:'Нижняя планка',len:W-0.015,qty:1});
-    parts.push({name:'Направляющие плоские UNI',len:H-0.04,qty:2});
+    parts.push({name:'Труба',len:W,qty:1});
+    parts.push({name:'Короб',len:W,qty:1});
+    parts.push({name:'Отвес',len:W-0.015,qty:1});
+    parts.push({name:'Направляющие UNI-1',len:H-0.04,qty:2});
     fabW=W-0.015;fabL=H+0.15;gapW=0.02;gapH=0.02;
   }else if(t==='uni2'){
-    parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
-    parts.push({name:'Нижняя планка',len:W-0.015,qty:1});
-    parts.push({name:'Доп. профиль высокий',len:W,qty:1});
-    parts.push({name:'Короб UNI',len:W,qty:1});
-    parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
+    parts.push({name:'Труба',len:W,qty:1});
+    parts.push({name:'Отвес',len:W-0.015,qty:1});
+    parts.push({name:'Доп. профиль UNI-2',len:W,qty:1});
+    parts.push({name:'Короб',len:W,qty:1});
+    parts.push({name:'Направляющая UNI-2',len:H-0.07,qty:2});
     fabW=W-0.015;fabL=H+0.15;gapW=0.02;gapH=0.02;
   }else if(t==='zebra'){
-    parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
-    parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
+    parts.push({name:'Труба',len:W,qty:1});
+    parts.push({name:'Отвес зебра',len:W-0.015,qty:1});
     parts.push({name:'Профиль дополнительный для UNI-зебра',len:W,qty:1});
-    parts.push({name:'Короб UNI',len:W,qty:1});
-    parts.push({name:'Направляющие плоские UNI',len:H-0.04,qty:2});
+    parts.push({name:'Короб',len:W,qty:1});
+    parts.push({name:'Направляющие UNI-1',len:H-0.04,qty:2});
     fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0.10;
   }else if(t==='zebra2'){
-    parts.push({name:'Труба алюминиевая 19 мм',len:W,qty:1});
-    parts.push({name:'Отвес нижний для зебры UNI 10 мм',len:W-0.015,qty:1});
-    parts.push({name:'Доп. профиль высокий',len:W,qty:1});
-    parts.push({name:'Короб UNI',len:W,qty:1});
-    parts.push({name:'Направляющая тип «С» UNI',len:H-0.07,qty:2});
+    parts.push({name:'Труба',len:W,qty:1});
+    parts.push({name:'Отвес зебра',len:W-0.015,qty:1});
+    parts.push({name:'Доп. профиль UNI-2',len:W,qty:1});
+    parts.push({name:'Короб',len:W,qty:1});
+    parts.push({name:'Направляющая UNI-2',len:H-0.07,qty:2});
     fabW=W-0.015;fabL=H*2+0.2;zebra=true;gapW=0.10;gapH=0.10;
   }else if(t==='otves'){
     fabW=W;fabL=H+0.005;gapW=0.02;gapH=0.02;
-    parts.push({name:'Нижняя планка',len:W,qty:2});
+    parts.push({name:'Отвес',len:W,qty:2});
   }
   return{parts,fabric:{w:fabW,l:fabL},zebra,gapW,gapH};
 }
@@ -1439,7 +1449,7 @@ function renderPrintArea(rolls){
   p1+='</div>';
   let p2='<div class="sheet spec-compact"><div class="doc-head"><b>Спецификация</b>'+(title?' · '+esc(title):'')+' · '+dateStr+'</div>';
   p2+='<div class="table-wrap"><table class="spec"><thead><tr>'
-    +'<th>№</th><th>Ш × В, см замер</th><th>Ш × В, см изделие</th><th>Короб и труба</th><th>Нижняя планка</th><th>Направляющие ×2</th><th>Цепь</th>'
+    +'<th>№</th><th>Ш × В, см замер</th><th>Ш × В, см изделие</th><th>Короб и труба</th><th>Отвес</th><th>Направляющие ×2</th><th>Цепь</th>'
     +'</tr></thead><tbody>';
   state.items.forEach((it,i)=>{
     const c=computeParts(it);
