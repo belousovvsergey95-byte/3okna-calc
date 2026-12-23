@@ -384,12 +384,13 @@
   <style>
 #stCard .spec{min-width:0;width:100%;table-layout:fixed;font-size:13.5px}
 #stCard .spec th,#stCard .spec td{padding:4px 6px;white-space:normal;vertical-align:middle}
-#stCard th:nth-child(1){width:72%}
-#stCard th:nth-child(2){width:20%}
-#stCard th:nth-child(3){width:8%}
+#stCard th:nth-child(1){width:66%}
+#stCard th:nth-child(2){width:24%}
+#stCard th:nth-child(3){width:10%}
+#stCard th:nth-child(3),#stCard td:nth-child(3){padding:2px}
 #stCard .spec input{padding:6px 8px;font-size:16px;border-radius:7px;width:100%}
 #stCard .st-x{
-  width:32px;height:32px;min-width:0;min-height:0;padding:0;
+  width:100%;height:32px;min-width:0;min-height:0;padding:0;
   border:1px solid var(--line-strong);border-radius:8px;
   background:var(--card);color:var(--ink-soft);cursor:pointer;
   display:inline-flex;align-items:center;justify-content:center;
@@ -526,7 +527,7 @@ stFillLocal();stRender();
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.46';
+const APP_VERSION='6.47';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
