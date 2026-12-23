@@ -381,6 +381,18 @@
   </div>
 <!-- ============ ОСТАТКИ (общая таблица в Google Таблице) ============ -->
 <div class="card" id="stCard" style="display:none">
+  <style>
+#stCard .spec{min-width:0;font-size:13.5px;table-layout:fixed}
+#stCard .spec th,#stCard .spec td{padding:4px 5px;white-space:normal}
+#stCard th:nth-child(1){width:52%}
+#stCard th:nth-child(2){width:20%}
+#stCard th:nth-child(3){width:19%}
+#stCard th:nth-child(4){width:9%}
+#stCard td:nth-child(4){text-align:center}
+#stCard input{padding:6px 7px;font-size:16px;border-radius:7px}
+#stCard select{padding:6px 4px;font-size:14px;border-radius:7px}
+#stCard td:nth-child(4) button{padding:5px 0;min-width:30px;min-height:30px;font-size:14px;width:30px}
+</style>
   <h3>Остатки материалов</h3>
   <div class="memo">Вносится вручную: посчитали на складе — вписали цифры — нажали «Сохранить». Программа ничего не списывает и не прибавляет сама. Цифры хранятся в общей таблице и видны на всех устройствах.</div>
   <div class="table-wrap"><table class="spec"><thead><tr><th>Материал</th><th>Кол-во</th><th>Ед.</th><th></th></tr></thead><tbody id="stBody"></tbody></table></div>
@@ -424,7 +436,7 @@ function stRender(){
   stRows.forEach((r,i)=>{
     const tr=document.createElement('tr');
     tr.innerHTML='<td><input value="'+(r.n||'')+'" oninput="stSet('+i+',\'n\',this.value)" style="width:100%"></td>'
-      +'<td><input type="number" step="0.01" value="'+(r.q==null?'':r.q)+'" oninput="stSet('+i+',\'q\',this.value)" style="width:90px"></td>'
+      +'<td><input type="number" step="0.01" value="'+(r.q==null?'':r.q)+'" oninput="stSet('+i+',\'q\',this.value)" style="width:100%"></td>'
       +'<td><select onchange="stSet('+i+',\'u\',this.value)">'
       +['м','шт','рулон'].map(u=>'<option'+(r.u===u?' selected':'')+'>'+u+'</option>').join('')
       +'</select></td>'
@@ -513,7 +525,7 @@ stFillLocal();stRender();
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.42';
+const APP_VERSION='6.44';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
