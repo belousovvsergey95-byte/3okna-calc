@@ -431,6 +431,10 @@ function stToken(){
   try{return localStorage.getItem('shF_token')||''}catch(e){return ''}
 }
 let stRows=[];
+let stVersion=null;
+let stEditRevision=0;
+let stConflictVersion=null;
+let stNeedsConfirm=false;
 function stFillLocal(){
   try{stRows=JSON.parse(localStorage.getItem(ST_KEY))||[]}catch(e){stRows=[]}
   if(!stRows.length)ST_PRESET.forEach(p=>stRows.push({n:p[0],q:'',u:p[1]}));
@@ -446,30 +450,79 @@ function stRender(){
     b.appendChild(tr);
   });
 }
-function stSet(i,f,v){stRows[i][f]=v}
-function stAddRow(){stRows.push({n:'',q:'',u:'шт'});stRender()}
-function stDel(i){stRows.splice(i,1);stRender()}
-function stSave(){
+function stSet(i,f,v){stRows[i][f]=v;stEditRevision++;}
+function stAddRow(){stRows.push({n:'',q:'',u:'шт'});stEditRevision++;stRender()}
+function stDel(i){stRows.splice(i,1);stEditRevision++;stRender()}
+async function stSave(){
   localStorage.setItem(ST_KEY,JSON.stringify(stRows));
   const info=document.getElementById('stInfo');
   if(!stToken()){info.textContent='Сохранено только на этом устройстве: не выполнен вход на сайт';return;}
-  fetch(stUrl(),{
-    method:'POST',
-    headers:{'Content-Type':'text/plain;charset=utf-8'},
-    body:JSON.stringify({action:'saveStock',token:stToken(),rows:stRows})
-  }).then(r=>r.json()).then(d=>{
-    if(d&&d.ok)info.textContent='Сохранено в таблицу: '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
-    else info.textContent='Не сохранилось: '+((d&&d.error)||'ошибка');
-  }).catch(()=>{info.textContent='Нет связи с таблицей — цифры сохранены только на этом устройстве'});
+  if(stVersion===null){
+    info.textContent='Сначала дождитесь загрузки общей таблицы остатков';
+    await stLoad();
+    return;
+  }
+  if(stNeedsConfirm){
+    stNeedsConfirm=false;
+    info.textContent='Общая таблица была загружена одновременно с вашими изменениями. Проверьте данные и нажмите «Сохранить» ещё раз, если хотите заменить общую таблицу.';
+    return;
+  }
+  const sentRevision=stEditRevision;
+  const sentRows=JSON.parse(JSON.stringify(stRows));
+  const baseVersion=stConflictVersion===null?stVersion:stConflictVersion;
+  info.textContent='Сохраняю…';
+  try{
+    const r=await fetch(stUrl(),{
+      method:'POST',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({action:'saveStock',token:stToken(),rows:sentRows,baseVersion:baseVersion})
+    });
+    const d=await r.json();
+    if(d&&d.ok){
+      stVersion=Number(d.version);
+      stConflictVersion=null;
+      if(stEditRevision!==sentRevision){
+        localStorage.setItem(ST_KEY,JSON.stringify(stRows));
+        info.textContent='Отправленная версия сохранена. После отправки вы изменили остатки — новые изменения пока только на этом устройстве.';
+      }else{
+        info.textContent='Сохранено в таблицу: '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+      }
+    }else if(d&&d.conflict){
+      stConflictVersion=Number(d.version);
+      stNeedsConfirm=false;
+      localStorage.setItem(ST_KEY,JSON.stringify(stRows));
+      info.textContent='Внимание: остатки изменились на другом устройстве. Ваши данные сохранены здесь. Нажмите «Сохранить» ещё раз, только если хотите заменить общую таблицу своими данными.';
+    }else{
+      info.textContent='Не сохранилось: '+((d&&d.error)||'ошибка');
+    }
+  }catch(e){
+    info.textContent='Нет связи с таблицей — цифры сохранены только на этом устройстве';
+  }
 }
 async function stLoad(){
   stFillLocal();stRender();
   if(!stToken())return;
+  const revisionAtStart=stEditRevision;
   try{
     const r=await fetch(stUrl()+'?action=getStock&token='+encodeURIComponent(stToken()));
     const d=await r.json();
-    if(d&&d.ok&&Array.isArray(d.rows)&&d.rows.length){
-      stRows=d.rows.map(x=>({n:x.n,q:x.q===''?'':Number(x.q),u:x.u}));
+    if(d&&d.ok&&Array.isArray(d.rows)){
+      stVersion=Number(d.version)||0;
+      if(stEditRevision!==revisionAtStart){
+        stConflictVersion=stVersion;
+        stNeedsConfirm=true;
+        document.getElementById('stInfo').textContent='Общая таблица загружалась одновременно с вашими изменениями. Ваши данные оставлены без изменений. Проверьте их перед сохранением.';
+        return;
+      }
+      if(d.rows.length){
+        stRows=d.rows.map(x=>({n:x.n,q:x.q===''?'':Number(x.q),u:x.u}));
+      }else if(stVersion>0){
+        // Пустой список с ненулевой версией означает, что пользователь очистил остатки.
+        stRows=[];
+      }
+      stConflictVersion=null;
+      stNeedsConfirm=false;
+      localStorage.setItem(ST_KEY,JSON.stringify(stRows));
       stRender();
     }
   }catch(e){}
@@ -527,7 +580,7 @@ stFillLocal();stRender();
 'use strict';
 /* ============ данные и хранение ============ */
 const LS_ORD='shF_orders', LS_DRAFT='shF_draft', LS_THEME='shF_theme', LS_PDEL='shF_pdel';
-const APP_VERSION='6.51';
+const APP_VERSION='6.52';
 /* === ВШИТАЯ ССЫЛКА НА ОБЩУЮ БАЗУ (ваш Google Apps Script) === */
 const CLOUD_URL_DEFAULT='https://script.google.com/macros/s/AKfycby4djFPODwEC3tEYUG1ROZv-fvN574Ly1xYE76_VU5cUPO2QIKDjVSXxGv4DiaoKZiGDw/exec';
 const TYPES={uni:'UNI классика',uni2:'UNI II классика',zebra:'UNI-зебра',zebra2:'UNI II-зебра',otves:'Отвес'};
@@ -865,7 +918,11 @@ function cloudPost(req){
     xhr.send(JSON.stringify(Object.assign({token:getToken()},req)));
   });
 }
-let syncInProgress=false;
+const orderLocalRevision=Object.create(null);
+function markOrderChanged(id){
+  id=String(id||'');
+  if(id)orderLocalRevision[id]=(orderLocalRevision[id]||0)+1;
+}
 function normalizeDeleteQueue(){
   const raw=loadPDel(),out=[];
   raw.forEach(x=>{
@@ -877,6 +934,7 @@ function normalizeDeleteQueue(){
 }
 function saveDeleteQueue(q){savePDel(q);}
 function replaceLocalOrder(o){
+  markOrderChanged(o.id);
   const list=loadOrders(),i=list.findIndex(x=>x.id===o.id);
   if(i>=0)list[i]=o;else list.push(o);
   list.sort((a,b)=>(b.createdAt||b.savedAt||0)-(a.createdAt||a.savedAt||0));
@@ -884,12 +942,16 @@ function replaceLocalOrder(o){
   return list;
 }
 function removeLocalOrder(id){
+  markOrderChanged(id);
   localStorage.setItem(LS_ORD,JSON.stringify(loadOrders().filter(x=>x&&x.id!==id)));
 }
 function pushOrderSilent(o){
+  const id=String(o.id),revision=orderLocalRevision[id]||0;
   return cloudPost({action:'saveOrder',order:o}).then(res=>{
     if(!res||!res.ok)return false;
-    if(res.deleted){removeLocalOrder(o.id);return true;}
+    // Пока запрос выполнялся, пользователь мог изменить или удалить этот заказ.
+    if((orderLocalRevision[id]||0)!==revision)return true;
+    if(res.deleted){removeLocalOrder(id);return true;}
     if(res.accepted===false&&res.order){
       const server=Object.assign({},res.order,{synced:true});
       replaceLocalOrder(server);
@@ -900,9 +962,20 @@ function pushOrderSilent(o){
     return true;
   }).catch(()=>false);
 }
-async function syncDown(silent){
-  if(syncInProgress)return false;
-  syncInProgress=true;
+let syncPromise=null;
+let syncAgain=false;
+function syncDown(silent){
+  if(syncPromise){
+    syncAgain=true;
+    return syncPromise.then(result=>{
+      if(syncAgain){syncAgain=false;return syncDown(true);}
+      return result;
+    });
+  }
+  syncPromise=syncDownRun(silent).finally(()=>{syncPromise=null;});
+  return syncPromise;
+}
+async function syncDownRun(silent){
   setCloudStatus('',lastBaseCount,'синхронизация…');
   try{
     let queue=normalizeDeleteQueue();
@@ -965,10 +1038,13 @@ async function syncDown(silent){
     if(e.message!=='требуется вход')setCloudStatus('fail',lastBaseCount,'база недоступна ('+e.message+') — работаем локально');
     if(!silent)flash('Не удалось синхронизироваться: '+e.message);
     return false;
-  }finally{syncInProgress=false;}
+  }
 }
 function syncPush(orderObj){
+  const id=String(orderObj.id),revision=orderLocalRevision[id]||0;
   cloudPost({action:'saveOrder',order:orderObj}).then(res=>{
+    // Игнорируем ответ, если локальная версия изменилась после отправки запроса.
+    if((orderLocalRevision[id]||0)!==revision)return;
     if(!res||!res.ok)throw new Error(res&&res.error||'ошибка записи');
     if(res.deleted){removeLocalOrder(orderObj.id);renderOrdersList();flash('Заказ уже удалён на другом устройстве');return;}
     if(res.accepted===false&&res.order){
@@ -983,6 +1059,7 @@ function syncPush(orderObj){
     lastBaseCount=loadOrders().filter(o=>o.synced).length;
     setCloudStatus('ok',lastBaseCount,'база на связи · в базе: '+lastBaseCount);
   }).catch(()=>{
+    if((orderLocalRevision[id]||0)!==revision)return;
     orderObj.synced=false;replaceLocalOrder(orderObj);
     renderOrdersList();
     setCloudStatus('fail',lastBaseCount,'база недоступна — заказ сохранён только локально');
@@ -1714,11 +1791,13 @@ function renderOrdersList(){
     if(!o.createdBy)o.createdBy=getUserName();
     if(!o.createdAt)o.createdAt=Date.now();
     localStorage.setItem(LS_ORD,JSON.stringify(list));
+    markOrderChanged(o.id);
     pushOrderSilent(o);
   }));
   c.querySelectorAll('[data-del-o]').forEach(b=>b.addEventListener('click',()=>{
     const id=b.dataset.delO,o=loadOrders().find(x=>x.id===id);
     if(confirm('Удалить заказ «'+(o?o.name:'')+'»? Восстановить будет нельзя.')){
+      markOrderChanged(id);
       localStorage.setItem(LS_ORD,JSON.stringify(loadOrders().filter(x=>x.id!==id)));
       if(state.orderId===id)state.orderId=null;
       renderOrdersList();saveDraft();flash('Заказ удалён');
@@ -1906,6 +1985,7 @@ function saveOrder(quiet){
     list.unshift(orderObj);
   }
   localStorage.setItem(LS_ORD,JSON.stringify(list));
+  markOrderChanged(orderObj.id);
   renderOrdersList();saveDraft();
   /* при автосохранении после расчёта подтверждение приходит от syncPush */
   if(!quiet)flash('Сохраняю в общую базу…');
